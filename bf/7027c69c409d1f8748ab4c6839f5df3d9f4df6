@@ -1,0 +1,21 @@
+.claude-plugin/plugin.json
+  s_1c318bbfd349f4::t_dd34353a4347a1 4
+README.md
+  s_1c318bbfd349f4::t_453998a9cdaf6a 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bf7027c69c409d1f8748ab4c6839f5df3d9f4df6",
+  "prompts": {},
+  "sessions": {
+    "s_1c318bbfd349f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2035545f-d56a-4aca-9336-afa66977a88f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "anurag sharma <anurag1.sharma@1mg.com>"
+    }
+  }
+}
