@@ -65,8 +65,10 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    // Other plugins' bands come from next(e); this row sits above them, as dev-journal's does.
+    const below = await next(e)
     if (e.props.hasSurvey || (await read($, isHidden))) {
-      return next(e)
+      return below
     }
     const [t, turn, usage, model] = await Promise.all([
       read($, totals),
@@ -76,7 +78,7 @@ export const register: Register = on => {
     ])
     // Totals count only turns since the band loaded; a session already under way still has context and cost.
     if (t.turns === 0 && !usage.context.tokens) {
-      return next(e)
+      return below
     }
     const hit = cacheHit(t)
     const ctx = usage.context.percent
@@ -91,11 +93,14 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
 
     return (
-      <Box>
-        <Text dimColor>◎ token-hunter · {parts.join(' · ')} </Text>
-        {ctx !== undefined && ctx >= CONTEXT_WARN ? <Text bold>context {Math.round(ctx)}% full: /compact? </Text> : null}
-        <Button key="dashboard" label="Dashboard" onPress={() => openDashboard($)} />
-        <Button key="hide" label="Hide" onPress={() => update($, isHidden, () => true)} />
+      <Box flexDirection="column">
+        <Box>
+          <Text dimColor>◎ token-hunter · {parts.join(' · ')} </Text>
+          {ctx !== undefined && ctx >= CONTEXT_WARN ? <Text bold>context {Math.round(ctx)}% full: /compact? </Text> : null}
+          <Button key="dashboard" label="Dashboard" onPress={() => openDashboard($)} />
+          <Button key="hide" label="Hide" onPress={() => update($, isHidden, () => true)} />
+        </Box>
+        {below}
       </Box>
     )
   })

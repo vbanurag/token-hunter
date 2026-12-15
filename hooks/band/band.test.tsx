@@ -124,3 +124,25 @@ test('the band stays out of the way before the first turn and after Hide', async
   expect(await ui.find({ type: 'Text', text: /token-hunter/ })).toBe(undefined)
   await ui.unmount()
 })
+
+test('the band stacks above the bands beneath it, and they stay when it has nothing to show', async ($, on) => {
+  let tokens = 0 // no context yet: the row stays silent
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000, tokens }, rateLimits: [] } }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>ponytail band</Text>
+  })
+
+  let ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /token-hunter/ })).toBe(undefined)
+  expect(await ui.find({ type: 'Text', text: /ponytail band/ })).toBeTruthy()
+  await ui.unmount()
+
+  // With figures, the row and the band beneath are both rendered.
+  tokens = 1_000
+  ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /token-hunter/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /ponytail band/ })).toBeTruthy()
+  await ui.unmount()
+})
