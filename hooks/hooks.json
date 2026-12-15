@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/guard.py\" model",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/plugins/model-check/scripts/model_check.py\" prompt",
             "timeout": 5
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/guard.py\" session",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/plugins/model-check/scripts/model_check.py\" session",
             "timeout": 5
           }
         ]

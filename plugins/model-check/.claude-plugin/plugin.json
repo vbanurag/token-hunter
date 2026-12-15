@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "model-check",
+  "version": "0.1.0",
+  "description": "Nudges you to the lightest Claude model that can do the job: on Opus or Sonnet, light prompts get a suggestion to switch before Claude starts. Zero tokens on other prompts.",
+  "author": {
+    "name": "vbanurag",
+    "url": "https://github.com/vbanurag"
+  },
+  "repository": "https://github.com/vbanurag/token-hunter",
+  "license": "MIT",
+  "keywords": [
+    "model",
+    "tokens",
+    "cost",
+    "haiku",
+    "hooks"
+  ],
+  "icon": "./.claude-plugin/icon.png"
+}

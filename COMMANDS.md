@@ -50,6 +50,7 @@ python3 -m pytest -q ~/.claude/skills/token-hunter/tests
 
 ```sh
 /plugin install token-hunter --marketplace vbanurag/token-hunter   # skill + agent + hooks
+/plugin install model-check --marketplace vbanurag/token-hunter    # only the model check (not with token-hunter)
 /reload-plugins                                                   # load without restarting
 claude plugin disable token-hunter@token-hunter                   # turn off (enable to turn on)
 claude plugin update token-hunter@token-hunter                    # pull the latest

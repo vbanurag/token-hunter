@@ -21,7 +21,7 @@ The screenshots come from a synthetic demo session (`docs/make_demo.py`). Demo c
 |---|---|
 | Audit | `/token-hunter audit .` ranks the top 3-5 waste sources with evidence, a fix and how to measure it |
 | Lean mode | `/token-hunter lean <task>` does the task with bounded reads and filtered output |
-| Model check | Before a multi-step task, Claude says whether Haiku, Sonnet or Opus fits and asks you to switch with `/model` |
+| Model check | On Opus or Sonnet, a light prompt gets a suggestion to switch to a lighter model before Claude starts ([how it works](#model-check)); also available on its own as the `model-check` plugin |
 | Token profiler | `hunt.py profile` attributes usage to each prompt, tool, subagent and model |
 | Observer agent | `token-observer` (Haiku, read-only) profiles a session and flags unnecessary context retrieval |
 | Pre-tool hook | Blocks the first whole-file Read of a large file in a session; a retry passes |
@@ -46,14 +46,66 @@ Or in two steps, or from a shell:
 claude plugin marketplace add vbanurag/token-hunter && claude plugin install token-hunter@token-hunter
 ```
 
-Enabled by default: that one install turns on everything, with no settings to edit: the `token-hunter` skill, the `token-observer` agent and both hooks. Start a new session (or run `/reload-plugins`) to load them. To turn it off: `claude plugin disable token-hunter@token-hunter`; to remove it: `claude plugin uninstall token-hunter@token-hunter`.
+Enabled by default: that one install turns on everything, with no settings to edit: the `token-hunter` skill, the `token-observer` agent and its hooks (read guard, model check). Start a new session (or run `/reload-plugins`) to load them. To turn it off: `claude plugin disable token-hunter@token-hunter`; to remove it: `claude plugin uninstall token-hunter@token-hunter`.
 
-The hooks:
+The read guard blocks a Read without offset/limit on a file of `TOKEN_HUNTER_READ_KB` or more (default 64 KB, about 16k tokens), once per file per session. A retry passes.
 
-- `read` blocks a Read without offset/limit on a file of `TOKEN_HUNTER_READ_KB` or more (default 64 KB, about 16k tokens), once per file per session. A retry passes.
-- `model`: when you're on Opus or Sonnet and a prompt looks light (keywords like rename, typo, list, explain, summarise, commit; or a short request with no heavy words like design, debug, refactor), adds a note asking Claude to recommend a lighter model before starting. Other prompts get nothing. At most once every `TOKEN_HUNTER_MODEL_COOLDOWN` prompts (default 10). If the model is unknown, one general check on the first prompt.
+### Just the model check
+
+Want only the model nudge, without the rest of token-hunter? Install the `model-check` plugin from the same marketplace:
+
+```
+/plugin install model-check --marketplace vbanurag/token-hunter
+```
+
+token-hunter already includes it, so install one or the other: with both, light prompts get the note twice.
 
 To hack on it locally, clone into `~/.claude/skills/token-hunter`: Claude Code loads it as `token-hunter@skills-dir`.
+
+## Model check
+
+Claude Code can't switch its own model, and a big model on a small job wastes tokens. The model check closes that gap with two hooks and one question, and costs nothing on prompts where it stays quiet.
+
+```
+your prompt ──▶ UserPromptSubmit hook ──▶ light prompt on a heavy model? ──no──▶ nothing added (0 tokens)
+                                                  │ yes
+                                                  ▼
+                         ~100-token note ──▶ Claude asks before starting:
+                                             ● Haiku (Recommended)
+                                             ○ Continue on Opus
+                                                  │
+                                       you type /model haiku (or continue)
+```
+
+**1. Which model are you on?** The hook reads the model of Claude's latest reply from the session log. Before the first reply it uses the model the `SessionStart` hook saved, if Claude Code sent one.
+
+**2. Is the prompt light?** Heavy words always win, so those prompts are never flagged.
+
+| Signal | Examples |
+|---|---|
+| Light words | rename, typo, format, lint, list, show, what is, where is, explain, summarise, find, grep, look up, count, comment, docstring, bump, version, commit, push, status, translate, readme |
+| Heavy words (block the nudge) | design, architect, refactor, debug, root cause, RCA, migrate, security, performance, optimise, implement, build, plan, investigate, why, race, deadlock, concurrency, audit |
+| Short request | 12 words or fewer, with no heavy word |
+
+**3. What does it suggest?**
+
+| You're on | Prompt | Suggestion |
+|---|---|---|
+| Opus | has a light word | Haiku |
+| Opus | short, no light word | Sonnet |
+| Sonnet | has a light word | Haiku |
+| Haiku, or any heavy prompt, or a `/command` | — | nothing |
+| Unknown model | first prompt only | a general "prefer the lightest model that fits" check |
+
+**4. Claude decides and asks.** The note tells Claude to prefer the lightest model that can do the job well. If the suggested model can, Claude asks you before starting; if the task really needs the current model, it goes ahead without asking. You switch with `/model haiku` or `/model sonnet`.
+
+**5. No nagging.** After a suggestion, the next `TOKEN_HUNTER_MODEL_COOLDOWN` prompts (default 10) get nothing, so declining once doesn't mean being asked again on every prompt.
+
+```sh
+TOKEN_HUNTER_MODEL_COOLDOWN=5 claude   # suggest at most every 5 prompts
+```
+
+**Limits.** It matches words, not meaning: "list all race conditions" stays quiet because "race" counts as heavy. After you run `/model`, the hook sees the new model only once Claude has replied. It never switches the model itself and never blocks a prompt.
 
 ## Use
 
@@ -86,7 +138,8 @@ Add `--rates INPUT,CACHE_WRITE,CACHE_READ,OUTPUT` (USD per million tokens, your 
 SKILL.md                 skill instructions (modes, model check, rules)
 COMMANDS.md              cheat sheet
 scripts/hunt.py          scan, usage, profile, compress-check, bench, dashboard
-scripts/guard.py         read and model hooks
+scripts/guard.py         read-guard hook
+plugins/model-check/     standalone model-check plugin (also used by token-hunter's hooks)
 agents/token-observer.md observer subagent
 .claude-plugin/          plugin + marketplace manifests
 hooks/hooks.json         plugin hooks (read guard, model check)
