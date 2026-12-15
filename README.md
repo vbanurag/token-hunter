@@ -60,7 +60,16 @@ Want only the model nudge, without the rest of token-hunter? Install the `model-
 
 token-hunter already includes it, so install one or the other: with both, light prompts get the note twice.
 
-To hack on it locally, clone into `~/.claude/skills/token-hunter`: Claude Code loads it as `token-hunter@skills-dir`.
+To hack on it locally, clone to `~/Desktop/project/token-hunter` and run a session against your checkout, with the installed copy turned off so hooks don't fire twice:
+
+```sh
+git clone git@github.com:vbanurag/token-hunter.git ~/Desktop/project/token-hunter
+claude plugin disable token-hunter@token-hunter
+claude --plugin-dir ~/Desktop/project/token-hunter
+claude plugin enable token-hunter@token-hunter   # when done
+```
+
+Don't clone into `~/.claude/skills/`: Claude Code would load it as a second plugin (`token-hunter@skills-dir`).
 
 ## Model check
 
@@ -112,7 +121,7 @@ TOKEN_HUNTER_MODEL_COOLDOWN=5 claude   # suggest at most every 5 prompts
 The full command list is in [COMMANDS.md](COMMANDS.md). The most common ones:
 
 ```sh
-H=$(ls -d ~/.claude/skills/token-hunter/scripts/hunt.py ~/.claude/plugins/cache/*/token-hunter/*/scripts/hunt.py 2>/dev/null | tail -1)
+H=$(ls -d ~/Desktop/project/token-hunter/scripts/hunt.py ~/.claude/plugins/cache/*/token-hunter/*/scripts/hunt.py 2>/dev/null | tail -1)
 S=~/.claude/projects/<your-path-with-slashes-as-dashes>
 
 python3 $H scan . --top 10

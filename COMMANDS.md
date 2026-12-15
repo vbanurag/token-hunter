@@ -1,6 +1,6 @@
 # Token Hunter: commands
 
-`H=$(ls -d ~/.claude/skills/token-hunter/scripts/hunt.py ~/.claude/plugins/cache/*/token-hunter/*/scripts/hunt.py 2>/dev/null | tail -1)`
+`H=$(ls -d ~/Desktop/project/token-hunter/scripts/hunt.py ~/.claude/plugins/cache/*/token-hunter/*/scripts/hunt.py 2>/dev/null | tail -1)`
 `S=~/.claude/projects/<project-dir>`, where the project dir is your path with `/` replaced by `-`, e.g. `-Users-anuragsharma-Desktop-project-kapture-triage`.
 
 ## In Claude Code
@@ -43,7 +43,7 @@ claude -p "<task>" --model sonnet --output-format json   # gives session_id; log
 python3 $H bench runs.csv --baseline <variant> [--rates ...]
 
 # Tests
-python3 -m pytest -q ~/.claude/skills/token-hunter/tests
+python3 -m pytest -q ~/Desktop/project/token-hunter/tests
 ```
 
 ## Install / enable
