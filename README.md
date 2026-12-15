@@ -46,7 +46,7 @@ Or in two steps, or from a shell:
 claude plugin marketplace add vbanurag/token-hunter && claude plugin install token-hunter@token-hunter
 ```
 
-That one install enables everything: the `token-hunter` skill, the `token-observer` agent and both hooks. Start a new session (or run `/reload-plugins`) to load them. To turn it off: `claude plugin disable token-hunter@token-hunter`; to remove it: `claude plugin uninstall token-hunter@token-hunter`.
+Enabled by default: that one install turns on everything, with no settings to edit: the `token-hunter` skill, the `token-observer` agent and both hooks. Start a new session (or run `/reload-plugins`) to load them. To turn it off: `claude plugin disable token-hunter@token-hunter`; to remove it: `claude plugin uninstall token-hunter@token-hunter`.
 
 The hooks:
 
