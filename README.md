@@ -105,3 +105,7 @@ python3 docs/make_demo.py   # rebuild demo dashboard and profile
 ## Privacy
 
 Session logs contain your prompts and tool output. The dashboard includes prompt snippets, so keep it local unless you mean to share it. The scripts only read the files you pass them.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
