@@ -47,11 +47,16 @@ export const register: Register = on => {
     if (e.props.hasSurvey || (await read($, isHidden))) {
       return next(e)
     }
-    const t = await read($, totals)
-    if (t.turns === 0) {
+    const [t, turn, usage, model] = await Promise.all([
+      read($, totals),
+      read($, last),
+      $.session.usage(),
+      $.session.model(),
+    ])
+    // Totals count only turns since the band loaded; a session already under way still has context and cost.
+    if (t.turns === 0 && !usage.context.tokens) {
       return next(e)
     }
-    const [turn, usage, model] = await Promise.all([read($, last), $.session.usage(), $.session.model()])
     const hit = cacheHit(t)
     const ctx = usage.context.percent
     const parts = [
@@ -59,7 +64,7 @@ export const register: Register = on => {
       ctx === undefined ? null : `ctx ${Math.round(ctx)}%`,
       hit === null ? null : `cache ${hit}%`,
       usage.cost ? `~$${usage.cost.usd.toFixed(2)}` : null,
-      `${compact(t.input + t.cacheWrite + t.cacheRead + t.output)} tokens`,
+      t.turns ? `${compact(t.input + t.cacheWrite + t.cacheRead + t.output)} tokens` : null,
       turn ? `last ${compact(turn.input)} in / ${compact(turn.output)} out, ${turn.seconds}s` : null,
     ].filter(Boolean)
     const { Box, Button, Text } = $.ui.resolve(e)

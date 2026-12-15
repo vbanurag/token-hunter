@@ -46,6 +46,17 @@ test('the band sums turns and shows the last main turn, on every surface', async
   }
 })
 
+test('loaded mid-session, the band shows context and cost before its first turn', async ($, on) => {
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.usage', () => ({
+    value: { startedAt: 0, context: { window: 200_000, tokens: 40_000, percent: 20 }, rateLimits: [], cost: { usd: 0.5 } },
+  }))
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /token-hunter/ }))?.text).toBe('◎ token-hunter · opus · ctx 20% · ~$0.50 ')
+  await ui.unmount()
+})
+
 test('the band stays out of the way before the first turn and after Hide', async ($, on) => {
   on('session.model', () => ({ value: 'claude-sonnet-5-5' }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [] } }))
