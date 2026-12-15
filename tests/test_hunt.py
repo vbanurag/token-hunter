@@ -1,4 +1,4 @@
-import json, os, sys, tempfile
+import json, os, sys, tempfile, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import hunt
 
@@ -99,3 +99,47 @@ def test_bench_compares_common_tasks():
     assert out["common_tasks"] == ["t1"]
     assert out["variants"]["lean"]["savings_pct_vs_baseline"] == 40.0
     assert out["variants"]["lean"]["success_delta_vs_baseline"] == -1.0
+
+
+def _proj_session(root, proj, name, cwd, n, cost=None, age_days=0):
+    d = os.path.join(root, proj)
+    os.makedirs(d, exist_ok=True)
+    recs = [{"type": "user", "cwd": cwd, "message": {"content": f"task in {cwd}"}, "timestamp": "2026-12-15T10:00:00Z"},
+            {"type": "assistant", "message": {"id": name, "model": "claude-sonnet-5-5",
+             "usage": {"input_tokens": n, "cache_read_input_tokens": 3 * n, "output_tokens": 1}}}]
+    if cost is not None:
+        recs.append({"type": "cost-state", "totalCostUSD": cost / 2})
+        recs.append({"type": "cost-state", "totalCostUSD": cost})
+    p = _write(d, name + ".jsonl", recs)
+    old = time.time() - age_days * 86400
+    os.utime(p, (old, old))
+    return p
+
+
+def test_projects_group_by_cwd_filter_by_age_and_use_claude_code_cost():
+    root = tempfile.mkdtemp()
+    _proj_session(root, "-a", "s1", "/w/alpha", 100, cost=2.0)
+    _proj_session(root, "-a", "s2", "/w/alpha", 50, cost=1.0)
+    _proj_session(root, "-b", "s3", "/w/beta", 10)
+    _proj_session(root, "-c", "s4", "/w/old", 999, age_days=60)
+    projs = {p["name"]: p for p in hunt.projects(root, days=30)}
+    assert set(projs) == {"alpha", "beta"}
+    a = projs["alpha"]
+    assert len(a["sessions"]) == 2 and a["all_tokens"]["input_tokens"] == 150
+    assert a["cost"] == 3.0 and a["cost_source"] == "Claude Code estimate"
+    assert projs["beta"]["cost"] is None
+    assert a["cache_hit_ratio"] == 0.75
+    assert {p["name"] for p in hunt.projects(root, days=0)} == {"alpha", "beta", "old"}
+
+
+def test_rates_override_claude_code_cost_and_focus_picks_tab():
+    root = tempfile.mkdtemp()
+    _proj_session(root, "-a", "s1", "/w/alpha", 1_000_000, cost=99.0)
+    _proj_session(root, "-b", "s2", "/w/beta", 10)
+    projs = hunt.projects(root, days=0, rates=[1, 1, 1, 1])
+    alpha = next(p for p in projs if p["name"] == "alpha")
+    assert alpha["cost"] == 4.0 and alpha["cost_source"] == "your rates"
+    page = hunt.projects_html(projs, focus="/w/beta")
+    beta_i = [p["name"] for p in projs].index("beta")
+    assert f"<div class=session id=s{beta_i}><h2" in page
+    assert "<script>x" not in page

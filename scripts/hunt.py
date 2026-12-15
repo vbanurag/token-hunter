@@ -20,6 +20,8 @@ import re
 import statistics
 import sys
 from collections import defaultdict
+import time
+import webbrowser
 from datetime import datetime
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache",
@@ -281,6 +283,8 @@ def observe(a):
 def profile(path, rates=None, top=8):
     recs, bad = read_jsonl(path)
     a, subs = analyse(recs), subagents(path)
+    # Claude Code logs its own running /cost total; used when the user gives no rates.
+    engine = [r["totalCostUSD"] for r in recs if r.get("type") == "cost-state" and isinstance(r.get("totalCostUSD"), (int, float))]
     n = len(a["msgs"])
     per_task = defaultdict(list)
     by_model = {}
@@ -336,6 +340,12 @@ def profile(path, rates=None, top=8):
         counts[f["kind"]] += 1
     durations = [t["duration_s"] for t in tasks if t["duration_s"] is not None]
     all_tokens = add(main, sub_total)
+    if rates:
+        session_cost, source = cost(all_tokens, rates), "your rates"
+    elif engine:
+        session_cost, source = round(max(engine), 4), "Claude Code estimate"
+    else:
+        session_cost, source = None, None
     return {
         "file": os.path.abspath(path),
         "unparseable_lines": bad,
@@ -344,9 +354,10 @@ def profile(path, rates=None, top=8):
         "subagent_tokens": sub_total,
         "all_tokens": all_tokens,
         "cache_hit_ratio": hit,
-        "cost": cost(all_tokens, rates),
+        "cost": session_cost,
+        "cost_source": source,
         "tasks_count": len(tasks),
-        "cost_per_task": round(cost(all_tokens, rates) / len(tasks), 4) if rates and tasks else None,
+        "cost_per_task": round(session_cost / len(tasks), 4) if session_cost is not None and tasks else None,
         "median_task_s": statistics.median(durations) if durations else None,
         "by_model": by_model,
         "by_tool": sorted(by_tool.values(), key=lambda r: r["carry_est_tokens"], reverse=True),
@@ -507,7 +518,7 @@ def session_html(p, top):
     tiles = "".join([
         tile("Total tokens", compact(total), f"{compact(sum(p['subagent_tokens'].values()))} in subagents"),
         tile("Cache hit", pct(p["cache_hit_ratio"]), "cache reads ÷ all input"),
-        tile("Cost", money(p["cost"]), "your rates" if p["cost"] is not None else "pass --rates"),
+        tile("Cost", money(p["cost"]), p.get("cost_source") or "pass --rates"),
         tile("Cost / task", money(p["cost_per_task"]), f"{p['tasks_count']} tasks"),
         tile("Median task", "—" if p["median_task_s"] is None else f"{p['median_task_s']:.0f}s", "prompt to last reply"),
         tile("Findings", str(sum(counts.values())), max(counts, key=counts.get).replace("_", " ") if counts else "clean"),
@@ -532,6 +543,14 @@ def session_html(p, top):
                 f"<div class=fx><div>{html.escape(f['evidence'])}</div><div class=muted>→ {html.escape(f['fix'])}</div></div>"
                 f"<div class=fbar>{bar(c, fscale, f'carry ~{c:,} est tokens')}<div class=val>{compact(c)}</div></div></li>")
     finds = "".join(find_row(f) for f in p["findings"])
+    sessions = p.get("sessions") or []
+    sscale = max((sum(r["tokens"].values()) for r in sessions), default=1) or 1
+    session_rows = "".join(
+        f"<div class=row><div class=lbl title='{html.escape(r['prompt'], quote=True)}'>{html.escape(r['date'])} · {html.escape(r['prompt'])}</div>"
+        f"{stacked(r['tokens'], sscale, r['date'] + ' · ')}<div class=val>{compact(sum(r['tokens'].values()))}</div></div>"
+        for r in sessions[:top])
+    session_card = (f"<section class=card><h3>Sessions</h3><p class=muted>Most recent first, split by token category.</p>"
+                    f"{session_rows}</section>") if sessions else ""
     tok_cols = list(SHORT.values())
     details = "".join([
         "<h4>Tasks</h4>", table([flat(x) for x in p["tasks"]], ["prompt", "api_calls", "tool_calls", *tok_cols, "subagent_tokens", "duration_s", "cost"]),
@@ -540,10 +559,11 @@ def session_html(p, top):
         "<h4>Models</h4>", table([flat(dict(v, model=k)) for k, v in p["by_model"].items()], ["model", "api_calls", *tok_cols]),
     ])
     return f"""<div class=tiles>{tiles}</div>
-<section class=card><h3>Token mix</h3><p class=muted>All calls in the session, subagents included. Cache reads are the cheapest category.</p>
+<section class=card><h3>Token mix</h3><p class=muted>All calls, subagents included. Cache reads are the cheapest category.</p>
 {stacked(t, total or 1)}{legend(t)}</section>
+{session_card}
 <div class=grid>
-<section class=card><h3>Tasks</h3><p class=muted>Heaviest prompts, split by token category.</p>{task_rows or "<p class=muted>none</p>"}</section>
+<section class=card><h3>Heaviest prompts</h3><p class=muted>Split by token category.</p>{task_rows or "<p class=muted>none</p>"}</section>
 <section class=card><h3>Tools by carry</h3><p class=muted>Result size × later calls that re-sent it (estimate).</p>{tool_rows or "<p class=muted>none</p>"}</section>
 </div>
 <section class=card><h3>Findings</h3><p class=muted>Likely unnecessary context, ranked by carry.</p><ul class=finds>{finds or "<li class=muted>No findings.</li>"}</ul></section>
@@ -580,6 +600,8 @@ details summary{cursor:pointer;font-weight:600}h4{margin:18px 0 6px;font-size:13
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
 th{color:var(--ink2);font-weight:600}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:12px;padding:6px 9px;border-radius:6px;max-width:360px;z-index:9;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.prow{cursor:pointer;border-radius:6px;padding:0 6px;margin:0 -6px}.prow:hover,.prow:focus{background:var(--page);outline:none}
+.ptitle{margin:22px 0 0;font-size:18px}.ptitle+.muted{margin-bottom:0}
 @media(max-width:760px){.finds li{grid-template-columns:1fr}.row{grid-template-columns:minmax(0,40%) 1fr 48px}}
 """
 
@@ -590,9 +612,10 @@ const show=(el,x,y)=>{tip.textContent=el.dataset.tip;tip.hidden=false;
 document.addEventListener('mousemove',e=>{const el=e.target.closest('[data-tip]');el?show(el,e.clientX,e.clientY):tip.hidden=true});
 document.addEventListener('focusin',e=>{const el=e.target.closest('[data-tip]');if(el){const r=el.getBoundingClientRect();show(el,r.left,r.bottom)}});
 document.addEventListener('focusout',()=>tip.hidden=true);
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
- document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
- document.querySelectorAll('.session').forEach(s=>s.hidden=s.id!==b.dataset.for)});
+const pick=id=>{document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.for===id));
+ document.querySelectorAll('.session').forEach(s=>s.hidden=s.id!==id)};
+document.querySelectorAll('[data-for]').forEach(b=>{b.onclick=()=>{pick(b.dataset.for);if(!b.closest('.tabs'))document.getElementById(b.dataset.for).scrollIntoView({behavior:'smooth'})};
+ b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.onclick()}}});
 """
 
 
@@ -607,6 +630,157 @@ def dashboard(paths, rates=None, top=10):
     return (f"<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>Token Hunter</title><style>{CSS}</style></head><body><header><h1>Token Hunter</h1><p class=muted>{sub}</p>"
             f"<div class=tabs role=tablist>{tabs}</div></header><main>{body}</main><div id=tip hidden></div><script>{JS}</script></body></html>")
+
+
+
+# ---------------------------------------------------------------- projects
+
+PROJECTS_ROOT = os.path.expanduser("~/.claude/projects")
+DEFAULT_OUT = os.path.expanduser("~/.claude/token-hunter/dashboard.html")
+
+
+def project_cwd(path, max_lines=200):
+    """The working directory a session ran in, from its first records that carry one."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for i, line in enumerate(fh):
+            if i >= max_lines:
+                break
+            if '"cwd"' not in line:
+                continue
+            try:
+                cwd = json.loads(line).get("cwd")
+            except (ValueError, AttributeError):
+                continue
+            if cwd:
+                return cwd
+    return None
+
+
+def merge_rows(rows, key, fields):
+    out = {}
+    for r in rows:
+        m = out.setdefault(r[key], {key: r[key], **dict.fromkeys(fields, 0)})
+        for f in fields:
+            m[f] += r[f]
+    return list(out.values())
+
+
+def project_profile(path, files, rates=None, top=10):
+    """One project's sessions, profiled and summed into the shape session_html draws."""
+    profs = []
+    for f in files:
+        try:
+            p = profile(f, rates, top)
+        except (OSError, UnicodeDecodeError):
+            continue  # a log being written or unreadable: skip it, the rest still count
+        if p["api_calls"]:
+            p["mtime"] = os.path.getmtime(f)
+            profs.append(p)
+    if not profs:
+        return None
+    zero = dict.fromkeys(USAGE_KEYS, 0)
+    main, sub, all_t = zero, zero, zero
+    counts, by_model = defaultdict(int), {}
+    for p in profs:
+        main, sub, all_t = add(main, p["tokens"]), add(sub, p["subagent_tokens"]), add(all_t, p["all_tokens"])
+        for k, v in p["finding_counts"].items():
+            counts[k] += v
+        for model, m in p["by_model"].items():
+            agg = by_model.setdefault(model, {"api_calls": 0, "tokens": zero})
+            agg["api_calls"] += m["api_calls"]
+            agg["tokens"] = add(agg["tokens"], m["tokens"])
+    tasks = [t for p in profs for t in p["tasks"]]
+    durations = [t["duration_s"] for t in tasks if t["duration_s"] is not None]
+    known = [p for p in profs if p["cost"] is not None]
+    cost_all = round(sum(p["cost"] for p in known), 4) if known else None
+    sources = {p["cost_source"] for p in known}
+    source = (sources.pop() if len(sources) == 1 else "mixed sources") if known else None
+    if known and len(known) < len(profs):
+        source += f", {len(profs) - len(known)} sessions without cost"
+    profs.sort(key=lambda p: p["mtime"], reverse=True)
+    first_prompt = lambda p: next((t["prompt"] for t in p["tasks"] if not t["prompt"].startswith("(")), "(no prompt)")
+    return {
+        "name": os.path.basename(path.rstrip("/")) or path, "path": path, "last": profs[0]["mtime"],
+        "api_calls": sum(p["api_calls"] for p in profs), "tokens": main, "subagent_tokens": sub, "all_tokens": all_t,
+        "cache_hit_ratio": cache_hit(main), "cost": cost_all, "tasks_count": len(tasks),
+        "cost_per_task": round(cost_all / len(tasks), 4) if cost_all is not None and tasks else None,
+        "cost_source": source,
+        "median_task_s": statistics.median(durations) if durations else None,
+        "finding_counts": dict(counts),
+        "findings": sorted((f for p in profs for f in p["findings"]), key=lambda f: f["carry_est_tokens"], reverse=True)[:top],
+        "tasks": tasks,
+        "by_tool": sorted(merge_rows([r for p in profs for r in p["by_tool"]], "tool",
+                                     ("calls", "errors", "result_est_tokens", "carry_est_tokens")),
+                          key=lambda r: r["carry_est_tokens"], reverse=True),
+        "agents": [a for p in profs for a in p["agents"]],
+        "by_model": by_model,
+        "sessions": [{"date": datetime.fromtimestamp(p["mtime"]).strftime("%d %b %H:%M"), "prompt": first_prompt(p),
+                      "tokens": p["all_tokens"], "cost": p["cost"], "file": p["file"]} for p in profs],
+    }
+
+
+def projects(root=PROJECTS_ROOT, days=30, rates=None, top=10):
+    """Every project under root with a session log changed in the last `days` days (0 = all)."""
+    cutoff = time.time() - days * 86400 if days else 0
+    out = []
+    for d in sorted(glob.glob(os.path.join(root, "*"))):
+        files = [f for f in glob.glob(os.path.join(d, "*.jsonl")) if os.path.getmtime(f) >= cutoff]
+        if not files:
+            continue
+        cwd = next(filter(None, (project_cwd(f) for f in files)), None) or os.path.basename(d)
+        agg = project_profile(cwd, files, rates, top)
+        if agg:
+            out.append(agg)
+    out.sort(key=lambda p: p["last"], reverse=True)
+    return out
+
+
+def projects_html(projs, focus=None, days=30, top=10):
+    pick = next((i for i, p in enumerate(projs) if focus and os.path.abspath(focus) == os.path.abspath(p["path"])), 0)
+    all_t = dict.fromkeys(USAGE_KEYS, 0)
+    for p in projs:
+        all_t = add(all_t, p["all_tokens"])
+    costs = [p["cost"] for p in projs if p["cost"] is not None]
+    src = {p["cost_source"].split(",")[0] for p in projs if p["cost"] is not None}
+    n_sessions = sum(len(p["sessions"]) for p in projs)
+    tiles = "".join([
+        tile("Projects", str(len(projs)), f"active in the last {days} days" if days else "all time"),
+        tile("Sessions", str(n_sessions), f"{sum(p['tasks_count'] for p in projs)} prompts"),
+        tile("Total tokens", compact(sum(all_t.values())), "subagents included"),
+        tile("Cache hit", "—" if cache_hit(all_t) is None else f"{100 * cache_hit(all_t):.1f}%", "cache reads ÷ all input"),
+        tile("Cost", f"${sum(costs):,.2f}" if costs else "—",
+             (src.pop() if len(src) == 1 else "mixed sources") if costs else "pass --rates"),
+    ])
+    scale = max((sum(p["all_tokens"].values()) for p in projs), default=1) or 1
+    rows = "".join(
+        f"<div class='row prow' role=button tabindex=0 data-for=s{i} title='{html.escape(p['path'], quote=True)}'>"
+        f"<div class=lbl><b>{html.escape(p['name'])}</b> <span class=muted>{len(p['sessions'])} session{'' if len(p['sessions']) == 1 else 's'}{'' if p['cost'] is None else f" · ${p['cost']:,.2f}"}</span></div>"
+        f"{stacked(p['all_tokens'], scale, p['name'] + ' · ')}<div class=val>{compact(sum(p['all_tokens'].values()))}</div></div>"
+        for i, p in enumerate(projs))
+    overview = (f"<div class=tiles>{tiles}</div><section class=card><h3>Projects</h3>"
+                f"<p class=muted>Click a project for its sessions, heaviest prompts, tools and findings.</p>"
+                f"{rows or '<p class=muted>No sessions in range.</p>'}{legend(all_t)}</section>")
+    tabs = "".join(f"<button role=tab data-for=s{i} aria-selected={'true' if i == pick else 'false'}>{html.escape(p['name'])}</button>"
+                   for i, p in enumerate(projs))
+    body = "".join(
+        f"<div class=session id=s{i}{'' if i == pick else ' hidden'}><h2 class=ptitle>{html.escape(p['name'])}</h2>"
+        f"<p class=muted>{html.escape(p['path'])}</p>{session_html(p, top)}</div>" for i, p in enumerate(projs))
+    sub = (f"{len(projs)} projects · {n_sessions} sessions · usage from provider records (not an invoice) · est = bytes/4 · "
+           f"built {datetime.now().strftime('%d %b %Y %H:%M')}")
+    return (f"<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>Token Hunter: projects</title><style>{CSS}</style></head><body><header><h1>Token Hunter</h1><p class=muted>{sub}</p>"
+            f"</header><main>{overview}<div class=tabs role=tablist>{tabs}</div>{body}</main>"
+            f"<div id=tip hidden></div><script>{JS}</script></body></html>")
+
+
+def write_html(page, out, open_it=False):
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as fh:
+        fh.write(page)
+    path = os.path.abspath(out)
+    if open_it:
+        webbrowser.open("file://" + path)
+    return path
 
 
 # ---------------------------------------------------------------- cli
@@ -641,12 +815,24 @@ def main(argv=None):
     d.add_argument("jsonl", nargs="+")
     d.add_argument("--out", required=True)
     d.add_argument("--rates", type=parse_rates, help=rates_help)
+    d.add_argument("--open", action="store_true", help="open the page in the browser")
+    pr = sub.add_parser("projects", help="project-wise dashboard of every session log under --root")
+    pr.add_argument("--root", default=PROJECTS_ROOT)
+    pr.add_argument("--days", type=int, default=30, help="only logs changed in the last N days (0 = all)")
+    pr.add_argument("--out", default=DEFAULT_OUT)
+    pr.add_argument("--focus", default=os.getcwd(), help="project to open first (default: current directory)")
+    pr.add_argument("--rates", type=parse_rates, help=rates_help)
+    pr.add_argument("--top", type=int, default=10)
+    pr.add_argument("--open", action="store_true", help="open the page in the browser")
     a = ap.parse_args(argv)
 
     if a.cmd == "dashboard":
-        with open(a.out, "w", encoding="utf-8") as fh:
-            fh.write(dashboard(a.jsonl, a.rates))
-        print(json.dumps({"written": os.path.abspath(a.out)}))
+        print(json.dumps({"written": write_html(dashboard(a.jsonl, a.rates), a.out, a.open)}))
+        return
+    if a.cmd == "projects":
+        projs = projects(a.root, a.days, a.rates, a.top)
+        path = write_html(projects_html(projs, a.focus, a.days, a.top), a.out, a.open)
+        print(json.dumps({"written": path, "projects": len(projs), "sessions": sum(len(p["sessions"]) for p in projs)}))
         return
     res = {"scan": lambda: scan(a.path, a.top),
            "usage": lambda: usage(a.jsonl, a.rates),

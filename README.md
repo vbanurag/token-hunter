@@ -27,7 +27,7 @@ The screenshots come from a synthetic demo session (`docs/make_demo.py`). Demo c
 | Pre-tool hook | Blocks the first whole-file Read of a large file in a session; a retry passes |
 | Compression check | `hunt.py compress-check` lists the code, paths, flags, numbers and MUST/NEVER rules a shorter prompt lost |
 | Benchmarks | `hunt.py bench` compares variants on tokens or cost against task success |
-| Dashboard | `hunt.py dashboard` writes a static HTML page: tokens, cache hit ratio, latency, cost per task, findings |
+| Dashboard | Project-wise HTML page: every project's tokens, cost, cache hit, sessions, heaviest prompts, tools and findings. Open it from the band's **Dashboard** button or `hunt.py projects --open` ([details](#dashboard)) |
 | Live band | A row above the prompt: model, context fill, cache hit, cost so far, session tokens and the last turn ([details](#live-band)) |
 
 ## Install
@@ -95,7 +95,26 @@ As text:
 | `512.4k tokens` | all tokens this session (input, cache writes, cache reads, output), subagents included |
 | `last … in / … out, 12s` | the last main turn: everything it sent, what it wrote, how long it took |
 
-At 80% context the row adds `context 85% full: /compact?`. **Hide** removes it for the rest of the session. The band reads only what Claude Code reports to plugins: no files, no network.
+At 80% context the row adds `context 85% full: /compact?`. **Dashboard** builds the [project-wise dashboard](#dashboard) and opens it in your browser, with the current project first. **Hide** removes the row for the rest of the session. The band reads only what Claude Code reports to plugins: no files, no network.
+
+## Dashboard
+
+One page for all your Claude Code projects, built from the session logs in `~/.claude/projects/`:
+
+![Project-wise dashboard](docs/projects.png)
+
+<sub>Demo data from `docs/make_demo.py`.</sub>
+
+- **Overview:** projects, sessions, total tokens, cache hit and cost across everything, then one bar per project (click it to jump there).
+- **Per project:** the same cards per project: token mix, sessions (most recent first), heaviest prompts, tools by carry, findings, and every table under "All data".
+- **Cost:** Claude Code's own `/cost` estimate from each session log. Pass `--rates INPUT,CACHE_WRITE,CACHE_READ,OUTPUT` to price it yourself instead.
+
+Open it either way:
+
+- the **Dashboard** button on the [band](#live-band), or
+- `python3 $H projects --open` (flags: `--days 30` for the window, `0` = all time; `--focus <dir>` for the project shown first, default the current directory; `--out` for the file, default `~/.claude/token-hunter/dashboard.html`).
+
+For a single session there is still `python3 $H dashboard FILE.jsonl --out page.html --open`.
 
 ## Model check
 
@@ -152,7 +171,8 @@ S=~/.claude/projects/<your-path-with-slashes-as-dashes>
 
 python3 $H scan . --top 10
 python3 $H profile "$(ls -t $S/*.jsonl | head -1)" --top 8
-python3 $H dashboard $(ls -t $S/*.jsonl | head -5) --out ~/token-hunter.html && open ~/token-hunter.html
+python3 $H projects --open                      # project-wise dashboard (last 30 days)
+python3 $H dashboard "$(ls -t $S/*.jsonl | head -1)" --out ~/token-hunter.html --open   # one session
 ```
 
 Add `--rates INPUT,CACHE_WRITE,CACHE_READ,OUTPUT` (USD per million tokens, your own prices) to see cost.
@@ -172,7 +192,7 @@ Add `--rates INPUT,CACHE_WRITE,CACHE_READ,OUTPUT` (USD per million tokens, your 
 ```
 SKILL.md                 skill instructions (modes, model check, rules)
 COMMANDS.md              cheat sheet
-scripts/hunt.py          scan, usage, profile, compress-check, bench, dashboard
+scripts/hunt.py          scan, usage, profile, compress-check, bench, dashboard, projects
 scripts/guard.py         read-guard hook
 plugins/model-check/     standalone model-check plugin (also used by token-hunter's hooks)
 agents/token-observer.md observer subagent
@@ -195,7 +215,7 @@ python3 docs/make_demo.py   # rebuild demo dashboard and profile
 
 ## Privacy
 
-Session logs contain your prompts and tool output. The dashboard includes prompt snippets, so keep it local unless you mean to share it. The scripts only read the files you pass them.
+Session logs contain your prompts and tool output. The dashboards include prompt snippets, so keep them local unless you mean to share them. `projects` (and the band's Dashboard button) reads every session log under `~/.claude/projects/` from the chosen window; the other commands read only the files you pass them. Nothing leaves your machine.
 
 ## License
 

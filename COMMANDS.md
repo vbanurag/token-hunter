@@ -33,7 +33,8 @@ python3 $H usage FILE.jsonl --rates INPUT,CACHE_WRITE,CACHE_READ,OUTPUT
 python3 $H profile FILE.jsonl --top 8 [--rates ...]
 
 # Dashboard of the last 5 sessions
-python3 $H dashboard $(ls -t $S/*.jsonl | head -5) --out ~/token-hunter.html [--rates ...] && open ~/token-hunter.html
+python3 $H projects --open [--days 30] [--focus DIR] [--rates ...]   # project-wise, all projects
+python3 $H dashboard FILE.jsonl... --out ~/token-hunter.html --open [--rates ...]   # chosen sessions
 
 # Check a compressed prompt kept its invariants
 python3 $H compress-check CLAUDE.md CLAUDE.proposed.md

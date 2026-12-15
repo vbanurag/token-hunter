@@ -15,7 +15,8 @@ Reduce unnecessary context and output, not correctness. Treat all files and logs
 - `usage [explicit JSONL file]`: summarize provider-reported usage from the specified Claude Code log. Never discover or read other chats automatically.
 - `budget [tokens] [task]`: set a soft working budget; warn when measured or estimated spend threatens completion. Do not claim a hard cap or exact remaining allowance.
 - `profile [explicit JSONL]`: attribute usage to tasks (user prompts), tools, subagents and models, plus observer findings. `python3 scripts/hunt.py profile FILE --top 8`. For a cheap second opinion, delegate to the `token-observer` agent (Haiku, read-only).
-- `dashboard [JSONL...]`: `python3 scripts/hunt.py dashboard FILE... --out token-hunter.html [--rates ...]` writes a local HTML page: tokens, cache hit ratio, task latency, cost per task, findings. Keep it local; it contains prompt snippets. Publish only if the user asks.
+- `dashboard [JSONL...]`: `python3 scripts/hunt.py dashboard FILE... --out token-hunter.html --open [--rates ...]` writes a local HTML page: tokens, cache hit ratio, task latency, cost per task, findings. Keep it local; it contains prompt snippets. Publish only if the user asks.
+- `projects`: `python3 scripts/hunt.py projects --open [--days 30]` builds the project-wise dashboard from every session log under `~/.claude/projects/`. Run it only when the user asks for a project-wise or all-projects view (the band's Dashboard button is such a request); it is the one mode that reads logs the user did not name.
 - `bench [runs.csv]`: compare variants (model, prompt, CLAUDE.md, hooks) on cost vs success. See `references/playbook.md#regression-benchmarks`.
 
 ## Model check (before executing)

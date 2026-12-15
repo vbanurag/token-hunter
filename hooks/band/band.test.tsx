@@ -54,6 +54,47 @@ test('the band sums turns and shows the last main turn, on every surface', async
   }
 })
 
+test('Dashboard builds the project-wise page with hunt.py and says where it is', async ($, on) => {
+  const runs: (readonly string[])[] = []
+  const toasts: string[] = []
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000, tokens: 1_000, percent: 1 }, rateLimits: [] } }))
+  on('process.run', (_, e) => {
+    runs.push(e.argv)
+    return { value: { exitCode: 0, stdout: '{"written": "/h/.claude/token-hunter/dashboard.html", "projects": 3}\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'dashboard' })
+  expect(runs.length).toBe(1)
+  const argv = runs[0] ?? []
+  expect(argv[0]).toBe('python3')
+  expect((argv[1] ?? '').endsWith('/scripts/hunt.py')).toBe(true)
+  expect(argv.slice(2)).toEqual(['projects', '--open'])
+  expect(toasts.at(-1)).toBe('token-hunter: dashboard opened (/h/.claude/token-hunter/dashboard.html)')
+  await ui.unmount()
+})
+
+test('a failing dashboard build says why', async ($, on) => {
+  const toasts: string[] = []
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000, tokens: 1_000, percent: 1 }, rateLimits: [] } }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: 'Traceback\nPermissionError: denied\n', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'dashboard' })
+  expect(toasts.at(-1)).toBe('token-hunter: dashboard failed: PermissionError: denied')
+  await ui.unmount()
+})
+
 test('loaded mid-session, the band shows context and cost before its first turn', async ($, on) => {
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('session.usage', () => ({

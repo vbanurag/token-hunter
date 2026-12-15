@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { LastTurn, Totals } from '../../types'
 
@@ -18,6 +18,27 @@ const tier = (model: string): string => (model.match(/haiku|sonnet|opus|fable/i)
 const cacheHit = (t: Totals): number | null => {
   const all = t.input + t.cacheWrite + t.cacheRead
   return all ? Math.round((100 * t.cacheRead) / all) : null
+}
+
+// Builds the project-wise dashboard from the session logs and opens it in the browser;
+// the session's own directory is the project shown first.
+const openDashboard = async ($: EngineInterface): Promise<void> => {
+  $.ui.toast('token-hunter: building the dashboard…')
+  const r = await $.process.run(['python3', `${$.plugin.root}/scripts/hunt.py`, 'projects', '--open'], {
+    timeoutMs: 180_000,
+  })
+  if (r.exitCode !== 0) {
+    const why = r.stderr.trim().split('\n').pop() || `exit ${r.exitCode}`
+    $.ui.toast(`token-hunter: dashboard failed: ${why}`)
+    return
+  }
+  let where = ''
+  try {
+    where = JSON.parse(r.stdout).written ?? ''
+  } catch {
+    // stdout was not the JSON line hunt.py prints; the page may still have opened
+  }
+  $.ui.toast(`token-hunter: dashboard opened${where ? ` (${where})` : ''}`)
 }
 
 export const register: Register = on => {
@@ -73,6 +94,7 @@ export const register: Register = on => {
       <Box>
         <Text dimColor>◎ token-hunter · {parts.join(' · ')} </Text>
         {ctx !== undefined && ctx >= CONTEXT_WARN ? <Text bold>context {Math.round(ctx)}% full: /compact? </Text> : null}
+        <Button key="dashboard" label="Dashboard" onPress={() => openDashboard($)} />
         <Button key="hide" label="Hide" onPress={() => update($, isHidden, () => true)} />
       </Box>
     )

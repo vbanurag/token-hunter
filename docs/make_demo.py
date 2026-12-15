@@ -73,3 +73,32 @@ rates = "3,3.75,0.3,15"  # illustrative demo rates only, not real pricing
 subprocess.run([sys.executable, hunt, "dashboard", S, "--out", os.path.join(D, "dashboard.html"), "--rates", rates], check=True)
 with open(os.path.join(D, "demo-profile.json"), "w") as f:
     subprocess.run([sys.executable, hunt, "profile", S, "--rates", rates], stdout=f, check=True)
+
+# Project-wise demo: copies of the demo session, scaled, under three made-up projects.
+import tempfile  # noqa: E402
+
+root = tempfile.mkdtemp(prefix="token-hunter-demo-")
+PROMPTS = ["Fix the failing checkout total test", "Add retry to the payment client", "Summarise today's changes for the PR",
+           "Where is the discount rule configured?", "Rename OrderRef to OrderKey", "Write tests for the refund flow"]
+for p_i, (proj, scale, n) in enumerate((("checkout-api", 1.0, 4), ("mobile-app", 0.5, 3), ("data-pipeline", 0.25, 2))):
+    d = os.path.join(root, f"-demo-{proj}")
+    os.makedirs(d)
+    for s_i in range(n):
+        out = []
+        for r in recs:
+            r = json.loads(json.dumps(r))
+            if r["type"] == "user" and isinstance(r["message"]["content"], str):
+                r["cwd"] = f"/demo/{proj}"
+                r["message"]["content"] = PROMPTS[(p_i + s_i + len(out)) % len(PROMPTS)]
+            if r["type"] == "assistant":
+                r["message"]["id"] = f"{proj}-{s_i}-{r['message']['id']}"
+                r["message"]["usage"] = {k: int(v * scale * (1 + s_i / 3)) for k, v in r["message"]["usage"].items()}
+            out.append(r)
+        out.append({"type": "cost-state", "totalCostUSD": round(0.37 * scale * (1 + s_i / 3), 4)})
+        path = os.path.join(d, f"{proj}-{s_i}.jsonl")
+        with open(path, "w") as f:
+            f.write("\n".join(json.dumps(r) for r in out) + "\n")
+        stamp = 1797000000 - (p_i * 4 + s_i) * 3600  # fixed, ordered timestamps
+        os.utime(path, (stamp, stamp))
+subprocess.run([sys.executable, hunt, "projects", "--root", root, "--days", "0", "--focus", "/demo/checkout-api",
+                "--out", os.path.join(D, "projects.html")], check=True)
