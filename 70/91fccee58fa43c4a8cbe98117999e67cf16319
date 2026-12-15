@@ -1,0 +1,41 @@
+plugins/model-check/hooks/hooks.json
+  s_1c318bbfd349f4::t_c6674dbf2543f1 1-26
+hooks/hooks.json
+  s_1c318bbfd349f4::t_c6674dbf2543f1 20,31
+scripts/guard.py
+  s_1c318bbfd349f4::t_77c6462dcda651 2,7-8
+.claude-plugin/marketplace.json
+  s_1c318bbfd349f4::t_c6674dbf2543f1 5-8,10-21
+tests/test_model_check.py
+  s_1c318bbfd349f4::t_c6674dbf2543f1 1-52
+plugins/model-check/LICENSE
+  s_1c318bbfd349f4::t_c6674dbf2543f1 1-21
+README.md
+  s_1c318bbfd349f4::t_14f84cf6a72336 24,49,51,53-61,65-109,141-142
+plugins/model-check/.claude-plugin/plugin.json
+  s_1c318bbfd349f4::t_c6674dbf2543f1 1-20
+.claude-plugin/plugin.json
+  s_1c318bbfd349f4::t_c6674dbf2543f1 4
+plugins/model-check/scripts/model_check.py
+  s_1c318bbfd349f4::t_77c6462dcda651 1-151
+plugins/model-check/README.md
+  s_1c318bbfd349f4::t_14f84cf6a72336 1-13
+COMMANDS.md
+  s_1c318bbfd349f4::t_fc6f87c1f98c0e 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7091fccee58fa43c4a8cbe98117999e67cf16319",
+  "prompts": {},
+  "sessions": {
+    "s_1c318bbfd349f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2035545f-d56a-4aca-9336-afa66977a88f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "anurag sharma <anurag1.sharma@1mg.com>"
+    }
+  }
+}
