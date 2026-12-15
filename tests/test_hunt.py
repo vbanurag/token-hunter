@@ -167,3 +167,12 @@ def test_day_chart_fills_empty_days_and_notes_spend_outside_range():
     page = hunt.day_chart({"2026-12-01": 1.0, "2026-12-03": 3.0, "2026-11-01": 9.0}, "2026-12-01", "2026-12-03")
     assert page.count("class=col ") == 3 and "Total <b>$4.00</b>" in page
     assert "$9.00 more before or after this range" in page
+
+
+def test_fix_guide_ranks_kinds_by_carry_and_lists_rules():
+    page = hunt.fix_guide({"finding_counts": {"repeated_read": 1, "large_tool_output": 3, "unknown_kind": 9},
+                           "finding_carry": {"repeated_read": 50, "large_tool_output": 900_000}})
+    assert page.index("Unfiltered tool output") < page.index("Re-reading unchanged files")
+    assert "unknown" not in page and "<details class=fix open>" in page
+    assert "- Filter command output" in page and "- Don&#x27;t re-read a file" in page
+    assert hunt.fix_guide({"finding_counts": {}}) == ""

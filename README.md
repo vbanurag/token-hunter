@@ -108,6 +108,7 @@ One page for all your Claude Code projects, built from the session logs in `~/.c
 - **Overview:** projects, sessions, total tokens, cache hit and cost across everything, then one bar per project (click it to jump there).
 - **Per project:** the same cards per project: token mix, sessions (most recent first), heaviest prompts, tools by carry, findings, and every table under "All data".
 - **Cost:** Claude Code's own `/cost` estimate from each session log. Pass `--rates INPUT,CACHE_WRITE,CACHE_READ,OUTPUT` to price it yourself instead.
+- **How to fix:** under Findings, one block per problem found (largest saving first): why it costs tokens, numbered steps, a before/after example, and ready-made CLAUDE.md rules with a Copy button. The overview has the same for all projects combined.
 - **Cost per day:** a column chart for all projects and for each project. Hover a day for its cost. Without `--rates` it spreads each session's Claude Code total evenly over that session's API calls (approximate, labelled on the chart); with `--rates` each call is priced on the day it ran (exact).
 
 Open it either way:

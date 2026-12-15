@@ -380,9 +380,10 @@ def profile(path, rates=None, top=8):
         findings.append(finding("subagent_heavy", f"subagents used {sum(sub_total.values())} vs main {sum(main.values())}",
                                 "brief agents narrowly; do small lookups inline", 0, sum(sub_total.values())))
     findings.sort(key=lambda f: f["carry_est_tokens"], reverse=True)
-    counts = defaultdict(int)
+    counts, carry = defaultdict(int), defaultdict(int)
     for f in findings:
         counts[f["kind"]] += 1
+        carry[f["kind"]] += f["carry_est_tokens"]
     durations = [t["duration_s"] for t in tasks if t["duration_s"] is not None]
     all_tokens = add(main, sub_total)
     if rates:
@@ -411,6 +412,7 @@ def profile(path, rates=None, top=8):
         "agents": agents,
         "tasks": tasks,
         "finding_counts": dict(counts),
+        "finding_carry": dict(carry),
         "findings": findings[:top],
         "method": "usage = provider records; *_est_tokens = bytes/4; carry = result x later API calls",
     }
@@ -556,6 +558,102 @@ def tile(label, value, sub=""):
     return f"<div class=tile><div class=tl>{label}</div><div class=tv>{value}</div><div class=ts>{sub}</div></div>"
 
 
+# How to fix each kind of finding: why it costs, steps, an example, and a CLAUDE.md rule.
+FIXES = {
+    "full_read_large_file": {
+        "title": "Whole reads of large files",
+        "why": "The whole file lands in context and is sent again with every later call in the session.",
+        "steps": [
+            "Ask for the symbol first: grep or search, then read only the lines around it.",
+            "Read a range: <code>Read file offset=… limit=…</code> instead of the whole file.",
+            "Keep token-hunter's read guard on: it blocks the first whole read of a file over 64 KB "
+            "(lower it with <code>TOKEN_HUNTER_READ_KB</code>).",
+            "Split files that keep coming up whole into smaller modules.",
+        ],
+        "example": "Read src/checkout/cart.py                       # ~12k tokens, re-sent every call\n"
+                   "→ Grep \"def total\" src/checkout/cart.py          # line 210\n"
+                   "→ Read src/checkout/cart.py offset=190 limit=60  # ~800 tokens",
+        "rule": "Search for the symbol before reading a file over ~500 lines, then read only the range you need.",
+    },
+    "repeated_read": {
+        "title": "Re-reading unchanged files",
+        "why": "The same content is already in context; a second read adds it again and both copies are re-sent.",
+        "steps": [
+            "Point Claude at what it already read: \"use the cart.py you read earlier\".",
+            "Re-read only after an edit, or a range that was not read before.",
+            "If the session is long and the earlier read is far back, <code>/compact</code> with a focus beats re-reading.",
+        ],
+        "example": "Read cart.py → (no edits) → Read cart.py again\n→ reuse the first read; re-read only after Edit cart.py",
+        "rule": "Don't re-read a file you already read unless it was edited since.",
+    },
+    "large_tool_output": {
+        "title": "Unfiltered tool output",
+        "why": "Long command or tool output (test runs, diffs, logs, JSON) stays in context for the rest of the session.",
+        "steps": [
+            "Quiet the tool: <code>pytest -q</code>, <code>npm test --silent</code>, <code>--quiet</code> flags.",
+            "Keep the end or the errors: <code>| tail -50</code>, <code>| grep -E 'FAIL|Error'</code>.",
+            "Look before you dump: <code>git diff --stat</code> before <code>git diff</code>, <code>jq</code> projections, <code>head</code>.",
+            "Never hide a failure to save tokens: keep the exit status, e.g. <code>cmd | tail -50; echo exit=$?</code>.",
+        ],
+        "example": "pytest                        # ~7.5k tokens\n→ pytest -q 2>&1 | tail -30     # ~400 tokens, failures and summary kept",
+        "rule": "Filter command output (quiet flags, tail, grep, --stat, jq) and keep errors and exit status.",
+    },
+    "repeated_command": {
+        "title": "Re-running a command with nothing changed",
+        "why": "The output is identical to the earlier run, so it only adds tokens.",
+        "steps": [
+            "Reuse the earlier output when no file changed in between.",
+            "Re-run only to verify an edit (that is fine and not what this flags).",
+            "If a command's result keeps being needed, ask Claude to note the key lines instead of re-running.",
+        ],
+        "example": "git log --oneline -5 → git log --oneline -5\n→ refer to the first output",
+        "rule": "Don't re-run a command unless something changed since its last run.",
+    },
+    "low_cache_reuse": {
+        "title": "Low prompt-cache reuse",
+        "why": "Cache reads are the cheapest input. A low share means the prompt prefix keeps changing or the cache expires.",
+        "steps": [
+            "Don't edit CLAUDE.md, settings, MCP servers or the tool set in the middle of a session.",
+            "Avoid switching <code>/model</code> back and forth: each switch rebuilds the cache.",
+            "Long idle gaps expire the cache; for a new topic, start a fresh session instead.",
+        ],
+        "example": "edit CLAUDE.md mid-session → next call re-caches everything\n→ batch instruction changes between sessions",
+        "rule": "Change CLAUDE.md, settings and tools between sessions, not in the middle of one.",
+    },
+    "subagent_heavy": {
+        "title": "Heavy subagent use",
+        "why": "Each subagent builds its own context and returns a summary, so wide fan-out multiplies tokens.",
+        "steps": [
+            "Brief each agent narrowly: the files or folders to look at and the exact question.",
+            "Run search and read-only exploration on Haiku (<code>model: haiku</code>).",
+            "Do small lookups inline; don't launch several agents over overlapping searches.",
+        ],
+        "example": "3 agents: \"look around the repo for X\"\n→ 1 Haiku agent: \"find where X is defined in src/billing/, report file:line\"",
+        "rule": "Use subagents only for wide or parallel work, brief them narrowly, and prefer Haiku for search.",
+    },
+}
+
+
+def fix_guide(p):
+    """The How to fix card: one block per finding kind present, largest carry first, plus CLAUDE.md rules."""
+    counts, carry = p.get("finding_counts") or {}, p.get("finding_carry") or {}
+    kinds = sorted((k for k in counts if k in FIXES), key=lambda k: carry.get(k, 0), reverse=True)
+    if not kinds:
+        return ""
+    blocks = []
+    for i, k in enumerate(kinds):
+        f = FIXES[k]
+        steps = "".join(f"<li>{s}</li>" for s in f["steps"])
+        blocks.append(
+            f"<details class=fix{' open' if i == 0 else ''}><summary><span class=chip>{html.escape(k.replace('_', ' '))}</span> "
+            f"<b>{html.escape(f['title'])}</b> <span class=muted>{counts[k]} found · ~{compact(carry.get(k, 0))} carry</span></summary>"
+            f"<p>{html.escape(f['why'])}</p><ol>{steps}</ol><pre>{html.escape(f['example'])}</pre></details>")
+    rules = "\n".join(f"- {FIXES[k]['rule']}" for k in kinds)
+    return (f"<section class=card><h3>How to fix</h3><p class=muted>Largest saving first. Carry = tokens re-sent because of it (estimate).</p>"
+            f"{''.join(blocks)}<h4>Add to CLAUDE.md</h4><p class=muted>So Claude avoids these in later sessions.</p>"
+            f"<div class=snip><pre>{html.escape(rules)}</pre><button class=copy type=button>Copy</button></div></section>")
+
+
 def day_chart(by_day, start=None, end=None, note=""):
     """Column chart of cost per day; every day in the range gets a column, empty days included."""
     if not by_day:
@@ -655,7 +753,8 @@ def session_html(p, top):
 <section class=card><h3>Heaviest prompts</h3><p class=muted>Split by token category.</p>{task_rows or "<p class=muted>none</p>"}</section>
 <section class=card><h3>Tools by carry</h3><p class=muted>Result size × later calls that re-sent it (estimate).</p>{tool_rows or "<p class=muted>none</p>"}</section>
 </div>
-<section class=card><h3>Findings</h3><p class=muted>Likely unnecessary context, ranked by carry.</p><ul class=finds>{finds or "<li class=muted>No findings.</li>"}</ul></section>
+<section class=card><h3>Findings</h3><p class=muted>Likely unnecessary context, ranked by carry. How to fix each kind is below.</p><ul class=finds>{finds or "<li class=muted>No findings.</li>"}</ul></section>
+{fix_guide(p)}
 <section class=card><details><summary>All data (tables)</summary>{details}</details></section>"""
 
 
@@ -699,6 +798,11 @@ th{color:var(--ink2);font-weight:600}
 .col span{display:block;width:100%;max-width:26px;min-height:2px;background:var(--seq);border-radius:4px 4px 0 0}
 .col:hover span,.col:focus span{filter:brightness(1.15)}.col:hover,.col:focus{background:var(--page)}
 .xax{display:flex;gap:2px;margin:6px 0 0 72px;font-size:11px;color:var(--ink2)}.xax span{flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:visible}
+.fix{border-top:1px solid var(--line);padding:10px 0}.fix:first-of-type{border-top:0}.fix summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:400}
+.fix summary .muted{margin:0}.fix ol{margin:6px 0;padding-left:22px}.fix li{margin:3px 0}.fix p{margin:8px 0 4px}
+pre{background:var(--page);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,monospace;margin:8px 0}
+code{font:12px ui-monospace,Menlo,monospace;background:var(--page);padding:1px 5px;border-radius:4px}
+.snip{position:relative}.copy{position:absolute;top:8px;right:8px;font:inherit;font-size:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:3px 10px;cursor:pointer}
 @media(max-width:760px){.finds li{grid-template-columns:1fr}.row{grid-template-columns:minmax(0,40%) 1fr 48px}}
 """
 
@@ -711,6 +815,7 @@ document.addEventListener('focusin',e=>{const el=e.target.closest('[data-tip]');
 document.addEventListener('focusout',()=>tip.hidden=true);
 const pick=id=>{document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.for===id));
  document.querySelectorAll('.session').forEach(s=>s.hidden=s.id!==id)};
+document.querySelectorAll('.copy').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.previousElementSibling.textContent).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)})});
 document.querySelectorAll('[data-for]').forEach(b=>{b.onclick=()=>{pick(b.dataset.for);if(!b.closest('.tabs'))document.getElementById(b.dataset.for).scrollIntoView({behavior:'smooth'})};
  b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();b.onclick()}}});
 """
@@ -785,11 +890,13 @@ def project_profile(path, files, rates=None, top=10):
         return None
     zero = dict.fromkeys(USAGE_KEYS, 0)
     main, sub, all_t = zero, zero, zero
-    counts, by_model = defaultdict(int), {}
+    counts, carry, by_model = defaultdict(int), defaultdict(int), {}
     for p in profs:
         main, sub, all_t = add(main, p["tokens"]), add(sub, p["subagent_tokens"]), add(all_t, p["all_tokens"])
         for k, v in p["finding_counts"].items():
             counts[k] += v
+        for k, v in p.get("finding_carry", {}).items():
+            carry[k] += v
         for model, m in p["by_model"].items():
             agg = by_model.setdefault(model, {"api_calls": 0, "tokens": zero})
             agg["api_calls"] += m["api_calls"]
@@ -812,6 +919,7 @@ def project_profile(path, files, rates=None, top=10):
         "cost_source": source,
         "median_task_s": statistics.median(durations) if durations else None,
         "finding_counts": dict(counts),
+        "finding_carry": dict(carry),
         "findings": sorted((f for p in profs for f in p["findings"]), key=lambda f: f["carry_est_tokens"], reverse=True)[:top],
         "tasks": tasks,
         "by_tool": sorted(merge_rows([r for p in profs for r in p["by_tool"]], "tool",
@@ -873,9 +981,16 @@ def projects_html(projs, focus=None, days=30, top=10):
         f"<div class=lbl><b>{html.escape(p['name'])}</b> <span class=muted>{len(p['sessions'])} session{'' if len(p['sessions']) == 1 else 's'}{'' if p['cost'] is None else f" · ${p['cost']:,.2f}"}</span></div>"
         f"{stacked(p['all_tokens'], scale, p['name'] + ' · ')}<div class=val>{compact(sum(p['all_tokens'].values()))}</div></div>"
         for i, p in enumerate(projs))
+    counts, carry = defaultdict(int), defaultdict(int)
+    for p in projs:
+        for k, v in p["finding_counts"].items():
+            counts[k] += v
+        for k, v in (p.get("finding_carry") or {}).items():
+            carry[k] += v
     overview = (f"<div class=tiles>{tiles}</div>{day_card}<section class=card><h3>Projects</h3>"
                 f"<p class=muted>Click a project for its sessions, heaviest prompts, tools and findings.</p>"
-                f"{rows or '<p class=muted>No sessions in range.</p>'}{legend(all_t)}</section>")
+                f"{rows or '<p class=muted>No sessions in range.</p>'}{legend(all_t)}</section>"
+                f"{fix_guide({'finding_counts': counts, 'finding_carry': carry})}")
     tabs = "".join(f"<button role=tab data-for=s{i} aria-selected={'true' if i == pick else 'false'}>{html.escape(p['name'])}</button>"
                    for i, p in enumerate(projs))
     body = "".join(

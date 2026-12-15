@@ -143,6 +143,12 @@
   "large_tool_output": 2,
   "repeated_command": 1
  },
+ "finding_carry": {
+  "full_read_large_file": 240000,
+  "repeated_read": 108000,
+  "large_tool_output": 96500,
+  "repeated_command": 3
+ },
  "findings": [
   {
    "kind": "full_read_large_file",
