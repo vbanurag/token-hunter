@@ -1,4 +1,5 @@
 import json, os, sys, tempfile, time
+from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import hunt
 
@@ -28,10 +29,13 @@ def test_scan_flags_instruction_files():
 
 
 def _write(d, name, recs):
-    p = os.path.join(d, name)
+    base = Path(d).resolve()
+    p = (base / name).resolve()
+    if p.parent != base:  # test fixtures only ever write directly into their temp folder
+        raise ValueError(f"fixture name escapes its folder: {name!r}")
     with open(p, "w") as f:
         f.write("\n".join(json.dumps(r) for r in recs))
-    return p
+    return str(p)
 
 
 def _session(d):
@@ -176,3 +180,11 @@ def test_fix_guide_ranks_kinds_by_carry_and_lists_rules():
     assert "unknown" not in page and "<details class=fix open>" in page
     assert "- Filter command output" in page and "- Don&#x27;t re-read a file" in page
     assert hunt.fix_guide({"finding_counts": {}}) == ""
+
+
+def test_fixture_writer_refuses_paths_outside_its_folder():
+    import pytest
+    d = tempfile.mkdtemp()
+    for bad in ("../escape.jsonl", "/etc/x.jsonl", "sub/../../x.jsonl"):
+        with pytest.raises(ValueError):
+            _write(d, bad, [])

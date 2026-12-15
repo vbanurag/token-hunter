@@ -114,9 +114,9 @@ One page for all your Claude Code projects, built from the session logs in `~/.c
 Open it either way:
 
 - the **Dashboard** button on the [band](#live-band), or
-- `python3 $H projects --open` (flags: `--days 30` for the window, `0` = all time; `--focus <dir>` for the project shown first, default the current directory; `--out` for the file, default `~/.claude/token-hunter/dashboard.html`).
+- `python3 scripts/hunt.py projects --open` (flags: `--days 30` for the window, `0` = all time; `--focus <dir>` for the project shown first, default the current directory; `--out` for the file, default `~/.claude/token-hunter/dashboard.html`).
 
-For a single session there is still `python3 $H dashboard FILE.jsonl --out page.html --open`.
+For a single session there is still `python3 scripts/hunt.py dashboard FILE.jsonl --out page.html --open`.
 
 ## Model check
 
@@ -165,16 +165,16 @@ TOKEN_HUNTER_MODEL_COOLDOWN=5 claude   # suggest at most every 5 prompts
 
 ## Use
 
-The full command list is in [COMMANDS.md](COMMANDS.md). The most common ones:
+The full command list is in [COMMANDS.md](COMMANDS.md). Run these from your clone of this repo, so the script is always the one you checked out. The installed plugin's copy is at `~/.claude/plugins/cache/token-hunter/token-hunter/<version>/scripts/hunt.py` (`claude plugin list` shows the version); use that exact path, not a wildcard. The most common ones:
 
 ```sh
-H=$(ls -d ~/Desktop/project/token-hunter/scripts/hunt.py ~/.claude/plugins/cache/*/token-hunter/*/scripts/hunt.py 2>/dev/null | tail -1)
+cd ~/Desktop/project/token-hunter          # your clone
 S=~/.claude/projects/<your-path-with-slashes-as-dashes>
 
-python3 $H scan . --top 10
-python3 $H profile "$(ls -t $S/*.jsonl | head -1)" --top 8
-python3 $H projects --open                      # project-wise dashboard (last 30 days)
-python3 $H dashboard "$(ls -t $S/*.jsonl | head -1)" --out ~/token-hunter.html --open   # one session
+python3 scripts/hunt.py scan . --top 10
+python3 scripts/hunt.py profile "$(ls -t $S/*.jsonl | head -1)" --top 8
+python3 scripts/hunt.py projects --open                      # project-wise dashboard (last 30 days)
+python3 scripts/hunt.py dashboard "$(ls -t $S/*.jsonl | head -1)" --out ~/token-hunter.html --open   # one session
 ```
 
 Add `--rates INPUT,CACHE_WRITE,CACHE_READ,OUTPUT` (USD per million tokens, your own prices) to see cost.
