@@ -3,8 +3,20 @@
   "name": "token-hunter",
   "version": "0.2.0",
   "description": "Find and cut wasted LLM tokens: audit, per-task/tool/agent profiler, observer agent, large-read guard and model-check hooks, compression check, benchmarks and an HTML dashboard.",
-  "author": {"name": "vbanurag", "url": "https://github.com/vbanurag"},
+  "author": {
+    "name": "vbanurag",
+    "url": "https://github.com/vbanurag"
+  },
   "repository": "https://github.com/vbanurag/token-hunter",
-  "keywords": ["tokens", "cost", "context", "usage", "hooks"],
-  "skills": ["./"]
+  "keywords": [
+    "tokens",
+    "cost",
+    "context",
+    "usage",
+    "hooks"
+  ],
+  "skills": [
+    "./"
+  ],
+  "icon": "./.claude-plugin/icon.png"
 }

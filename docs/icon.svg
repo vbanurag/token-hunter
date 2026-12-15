@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b64be"/><stop offset="1" stop-color="#0e3d7e"/>
+    </linearGradient>
+    <linearGradient id="coin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166"/><stop offset="1" stop-color="#f2a600"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+  <!-- coin stack -->
+  <g transform="translate(512 600)">
+    <ellipse cx="0" cy="110" rx="210" ry="62" fill="#b97c00"/>
+    <rect x="-210" y="40" width="420" height="70" fill="#d28e05"/>
+    <ellipse cx="0" cy="40" rx="210" ry="62" fill="#b97c00"/>
+    <rect x="-210" y="-30" width="420" height="70" fill="#d28e05"/>
+    <ellipse cx="0" cy="-30" rx="210" ry="62" fill="#b97c00"/>
+    <rect x="-210" y="-100" width="420" height="70" fill="#e09a06"/>
+    <ellipse cx="0" cy="-100" rx="210" ry="62" fill="url(#coin)"/>
+    <ellipse cx="0" cy="-100" rx="150" ry="40" fill="none" stroke="#b97c00" stroke-width="12"/>
+  </g>
+  <!-- crosshair -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round">
+    <circle cx="512" cy="430" r="250" stroke-width="34"/>
+    <circle cx="512" cy="430" r="120" stroke-width="22" opacity=".9"/>
+    <path d="M512 130v140M512 590v140M212 430h140M672 430h140" stroke-width="34"/>
+  </g>
+  <circle cx="512" cy="430" r="26" fill="#f47230"/>
+</svg>
