@@ -87,6 +87,8 @@ for p_i, (proj, scale, n) in enumerate((("checkout-api", 1.0, 4), ("mobile-app",
         out = []
         for r in recs:
             r = json.loads(json.dumps(r))
+            if "timestamp" in r:  # spread demo sessions over a week so the cost-per-day chart has shape
+                r["timestamp"] = r["timestamp"].replace("2026-12-15", f"2026-12-{9 + (p_i * 4 + s_i) % 7:02d}")
             if r["type"] == "user" and isinstance(r["message"]["content"], str):
                 r["cwd"] = f"/demo/{proj}"
                 r["message"]["content"] = PROMPTS[(p_i + s_i + len(out)) % len(PROMPTS)]

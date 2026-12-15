@@ -23,6 +23,9 @@
  "cache_hit_ratio": 0.902,
  "cost": 0.3734,
  "cost_source": "your rates",
+ "cost_by_day": {
+  "2026-12-15": 0.3473
+ },
  "tasks_count": 3,
  "cost_per_task": 0.1245,
  "median_task_s": 53.0,

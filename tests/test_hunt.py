@@ -143,3 +143,27 @@ def test_rates_override_claude_code_cost_and_focus_picks_tab():
     beta_i = [p["name"] for p in projs].index("beta")
     assert f"<div class=session id=s{beta_i}><h2" in page
     assert "<script>x" not in page
+
+
+def test_cost_by_day_spreads_claude_code_total_over_calls():
+    a = lambda i, day: {"type": "assistant", "timestamp": f"2026-12-{day}T12:00:00Z",
+                        "message": {"id": i, "usage": {"input_tokens": 1}}}
+    recs = [a("m1", 10), a("m1", 10), a("m2", 10), a("m3", 11), {"type": "cost-state", "totalCostUSD": 3.0},
+            a("m4", 12), {"type": "cost-state", "totalCostUSD": 5.0}, a("m5", 13)]
+    days = hunt.cost_by_day(recs)
+    # 3.0 over m1,m2 (day 10) and m3 (day 11); 2.0 to m4 (day 12); m5 has no total yet
+    assert days == {"2026-12-10": 2.0, "2026-12-11": 1.0, "2026-12-12": 2.0}
+
+
+def test_cost_by_day_with_rates_prices_each_call_and_its_subagents():
+    main = [{"type": "assistant", "timestamp": "2026-12-10T12:00:00Z",
+             "message": {"id": "a", "usage": {"input_tokens": 1_000_000}}}]
+    sub = [{"type": "assistant", "timestamp": "2026-12-11T12:00:00Z",
+            "message": {"id": "b", "usage": {"output_tokens": 1_000_000}}}]
+    assert hunt.cost_by_day(main, [2, 0, 0, 10], [sub]) == {"2026-12-10": 2.0, "2026-12-11": 10.0}
+
+
+def test_day_chart_fills_empty_days_and_notes_spend_outside_range():
+    page = hunt.day_chart({"2026-12-01": 1.0, "2026-12-03": 3.0, "2026-11-01": 9.0}, "2026-12-01", "2026-12-03")
+    assert page.count("class=col ") == 3 and "Total <b>$4.00</b>" in page
+    assert "$9.00 more before or after this range" in page

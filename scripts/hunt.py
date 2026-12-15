@@ -22,7 +22,7 @@ import sys
 from collections import defaultdict
 import time
 import webbrowser
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache",
              ".pytest_cache", ".tox", "dist", "build", ".next", ".idea", "target"}
@@ -193,6 +193,51 @@ def cost(tot, rates):
     return round(sum(tot[k] * r / 1e6 for k, r in zip(USAGE_KEYS, rates)), 4) if rates else None
 
 
+def day_of(rec):
+    t = ts(rec)
+    return t.astimezone().strftime("%Y-%m-%d") if t else None
+
+
+def cost_by_day(recs, rates=None, extra=()):
+    """Cost per local day.
+
+    With rates: every API call's usage priced at the user's rates, on the day it ran (exact).
+    Without: Claude Code's running /cost total (cost-state records, no timestamp of their own);
+    each increase is spread evenly over the API calls made since the previous total (approximate).
+    Calls after a session's last total have no cost yet and add nothing."""
+    days = defaultdict(float)
+    if rates:
+        calls = {}
+        for k, rs in enumerate((recs, *extra)):
+            for n, rec in enumerate(rs):
+                msg = rec.get("message")
+                if rec.get("type") == "assistant" and isinstance(msg, dict) and isinstance(msg.get("usage"), dict):
+                    key = msg.get("id") or f"{k}:{n}"
+                    calls[key] = (calls.get(key, (None,))[0] or day_of(rec), msg["usage"])
+        for d, u in calls.values():
+            if d:
+                tot = sum_usage([u])
+                days[d] += sum(tot[c] * r / 1e6 for c, r in zip(USAGE_KEYS, rates))
+    else:
+        seen, pending, prev, last_day = set(), [], 0.0, None
+        for n, rec in enumerate(recs):
+            last_day = day_of(rec) or last_day
+            msg = rec.get("message")
+            if rec.get("type") == "assistant" and isinstance(msg, dict) and msg.get("usage"):
+                key = msg.get("id") or n
+                if key not in seen:
+                    seen.add(key)
+                    pending.append(last_day)
+            elif rec.get("type") == "cost-state" and isinstance(rec.get("totalCostUSD"), (int, float)):
+                cur = rec["totalCostUSD"]
+                delta, prev = (cur - prev if cur >= prev else cur), cur  # a drop means the total restarted
+                targets = [d for d in pending if d] or ([last_day] if last_day else [])
+                for d in targets:
+                    days[d] += delta / len(targets)
+                pending = []
+    return {d: round(v, 4) for d, v in sorted(days.items()) if v > 0}
+
+
 def cache_hit(tot):
     denom = tot["input_tokens"] + tot["cache_creation_input_tokens"] + tot["cache_read_input_tokens"]
     return round(tot["cache_read_input_tokens"] / denom, 3) if denom else None
@@ -356,6 +401,8 @@ def profile(path, rates=None, top=8):
         "cache_hit_ratio": hit,
         "cost": session_cost,
         "cost_source": source,
+        "cost_by_day": cost_by_day(recs, rates, [read_jsonl(f)[0] for f in glob.glob(
+            os.path.join(os.path.splitext(path)[0], "subagents", "*.jsonl"))] if rates else ()),
         "tasks_count": len(tasks),
         "cost_per_task": round(session_cost / len(tasks), 4) if session_cost is not None and tasks else None,
         "median_task_s": statistics.median(durations) if durations else None,
@@ -509,6 +556,44 @@ def tile(label, value, sub=""):
     return f"<div class=tile><div class=tl>{label}</div><div class=tv>{value}</div><div class=ts>{sub}</div></div>"
 
 
+def day_chart(by_day, start=None, end=None, note=""):
+    """Column chart of cost per day; every day in the range gets a column, empty days included."""
+    if not by_day:
+        return "<p class=muted>No cost recorded in this range.</p>"
+    d0 = date.fromisoformat(start or min(by_day))
+    d1 = date.fromisoformat(end or max(by_day))
+    span = [d0 + timedelta(days=i) for i in range((d1 - d0).days + 1)]
+    vals = [by_day.get(d.isoformat(), 0.0) for d in span]
+    peak = max(vals) or 1
+    step = max(1, -(-len(span) // 8))  # at most ~8 date labels
+    cols = "".join(
+        f"<div class=col tabindex=0 data-tip='{d.strftime('%a %d %b')}: ${v:,.2f}'>"
+        + (f"<span style='height:{100 * v / peak:.2f}%'></span>" if v else "") + "</div>"
+        for d, v in zip(span, vals))
+    last = len(span) - 1
+    show = lambda i: i == last or (i % step == 0 and last - i >= step)  # keep the end label clear of its neighbour
+    xlab = "".join(f"<span>{d.strftime('%d %b') if show(i) else ''}</span>" for i, d in enumerate(span))
+    total, active = sum(vals), sum(1 for v in vals if v)
+    outside = sum(by_day.values()) - total
+    best = span[vals.index(max(vals))]
+    summary = (f"Total <b>${total:,.2f}</b> · average <b>${total / len(span):,.2f}</b>/day over {len(span)} days "
+               f"({active} with spend) · peak <b>${max(vals):,.2f}</b> on {best.strftime('%d %b')}"
+               + (f" · ${outside:,.2f} more before or after this range" if outside > 0.005 else ""))
+    return (f"<p class=muted>{summary}{(' · ' + note) if note else ''}</p>"
+            f"<div class=chart><div class=yax><span style='bottom:100%'>${peak:,.2f}</span>"
+            f"<span style='bottom:50%'>${peak / 2:,.2f}</span><span style='bottom:0'>$0</span></div>"
+            f"<div class=plot><i style='bottom:100%'></i><i style='bottom:50%'></i>{cols}</div></div>"
+            f"<div class=xax>{xlab}</div>")
+
+
+def cost_note(source):
+    if not source:
+        return ""
+    if source.startswith("your rates"):
+        return "your rates, per API call"
+    return "Claude Code's /cost total spread over each session's API calls (approximate; pass --rates for exact)"
+
+
 def session_html(p, top):
     t = p["all_tokens"]
     total = sum(t.values())
@@ -549,6 +634,9 @@ def session_html(p, top):
         f"<div class=row><div class=lbl title='{html.escape(r['prompt'], quote=True)}'>{html.escape(r['date'])} · {html.escape(r['prompt'])}</div>"
         f"{stacked(r['tokens'], sscale, r['date'] + ' · ')}<div class=val>{compact(sum(r['tokens'].values()))}</div></div>"
         for r in sessions[:top])
+    rng = p.get("day_range") or (None, None)
+    day_card = (f"<section class=card><h3>Cost per day</h3>{day_chart(p['cost_by_day'], *rng, cost_note(p.get('cost_source')))}</section>"
+                if p.get("cost_by_day") else "")
     session_card = (f"<section class=card><h3>Sessions</h3><p class=muted>Most recent first, split by token category.</p>"
                     f"{session_rows}</section>") if sessions else ""
     tok_cols = list(SHORT.values())
@@ -557,9 +645,10 @@ def session_html(p, top):
         "<h4>Tools</h4>", table(p["by_tool"], ["tool", "calls", "errors", "result_est_tokens", "carry_est_tokens"]),
         "<h4>Subagents</h4>", table([flat(a) for a in p["agents"]], ["agent", "description", "model", "api_calls", "tool_calls", *tok_cols, "cost"]),
         "<h4>Models</h4>", table([flat(dict(v, model=k)) for k, v in p["by_model"].items()], ["model", "api_calls", *tok_cols]),
+        "<h4>Cost per day</h4>", table([{"day": d, "cost": v} for d, v in (p.get("cost_by_day") or {}).items()], ["day", "cost"]),
     ])
     return f"""<div class=tiles>{tiles}</div>
-<section class=card><h3>Token mix</h3><p class=muted>All calls, subagents included. Cache reads are the cheapest category.</p>
+{day_card}<section class=card><h3>Token mix</h3><p class=muted>All calls, subagents included. Cache reads are the cheapest category.</p>
 {stacked(t, total or 1)}{legend(t)}</section>
 {session_card}
 <div class=grid>
@@ -602,6 +691,14 @@ th{color:var(--ink2);font-weight:600}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:12px;padding:6px 9px;border-radius:6px;max-width:360px;z-index:9;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .prow{cursor:pointer;border-radius:6px;padding:0 6px;margin:0 -6px}.prow:hover,.prow:focus{background:var(--page);outline:none}
 .ptitle{margin:22px 0 0;font-size:18px}.ptitle+.muted{margin-bottom:0}
+.chart{display:grid;grid-template-columns:64px 1fr;gap:8px;margin-top:4px}
+.yax{position:relative;height:170px;font-size:11px;color:var(--ink2)}.yax span{position:absolute;right:0;transform:translateY(50%)}
+.plot{position:relative;height:170px;display:flex;align-items:stretch;gap:2px;border-bottom:1px solid var(--axis)}
+.plot i{position:absolute;left:0;right:0;border-top:1px solid var(--line);pointer-events:none}
+.col{position:relative;z-index:1;flex:1;min-width:0;display:flex;align-items:flex-end;justify-content:center;outline:none}
+.col span{display:block;width:100%;max-width:26px;min-height:2px;background:var(--seq);border-radius:4px 4px 0 0}
+.col:hover span,.col:focus span{filter:brightness(1.15)}.col:hover,.col:focus{background:var(--page)}
+.xax{display:flex;gap:2px;margin:6px 0 0 72px;font-size:11px;color:var(--ink2)}.xax span{flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:visible}
 @media(max-width:760px){.finds li{grid-template-columns:1fr}.row{grid-template-columns:minmax(0,40%) 1fr 48px}}
 """
 
@@ -665,6 +762,14 @@ def merge_rows(rows, key, fields):
     return list(out.values())
 
 
+def merge_days(maps):
+    out = defaultdict(float)
+    for m in maps:
+        for d, v in m.items():
+            out[d] += v
+    return {d: round(v, 4) for d, v in sorted(out.items())}
+
+
 def project_profile(path, files, rates=None, top=10):
     """One project's sessions, profiled and summed into the shape session_html draws."""
     profs = []
@@ -714,6 +819,7 @@ def project_profile(path, files, rates=None, top=10):
                           key=lambda r: r["carry_est_tokens"], reverse=True),
         "agents": [a for p in profs for a in p["agents"]],
         "by_model": by_model,
+        "cost_by_day": merge_days(p["cost_by_day"] for p in profs),
         "sessions": [{"date": datetime.fromtimestamp(p["mtime"]).strftime("%d %b %H:%M"), "prompt": first_prompt(p),
                       "tokens": p["all_tokens"], "cost": p["cost"], "file": p["file"]} for p in profs],
     }
@@ -751,13 +857,23 @@ def projects_html(projs, focus=None, days=30, top=10):
         tile("Cost", f"${sum(costs):,.2f}" if costs else "—",
              (src.pop() if len(src) == 1 else "mixed sources") if costs else "pass --rates"),
     ])
+    overall = merge_days(p["cost_by_day"] for p in projs)
+    if days:
+        rng = ((date.today() - timedelta(days=days - 1)).isoformat(), date.today().isoformat())
+    else:
+        rng = (min(overall), max(overall)) if overall else (None, None)
+    for p in projs:
+        p["day_range"] = rng
+    notes = {cost_note(p.get("cost_source")) for p in projs if p["cost"] is not None}
+    day_card = (f"<section class=card><h3>Cost per day</h3>"
+                f"{day_chart(overall, *rng, notes.pop() if len(notes) == 1 else 'mixed sources')}</section>")
     scale = max((sum(p["all_tokens"].values()) for p in projs), default=1) or 1
     rows = "".join(
         f"<div class='row prow' role=button tabindex=0 data-for=s{i} title='{html.escape(p['path'], quote=True)}'>"
         f"<div class=lbl><b>{html.escape(p['name'])}</b> <span class=muted>{len(p['sessions'])} session{'' if len(p['sessions']) == 1 else 's'}{'' if p['cost'] is None else f" · ${p['cost']:,.2f}"}</span></div>"
         f"{stacked(p['all_tokens'], scale, p['name'] + ' · ')}<div class=val>{compact(sum(p['all_tokens'].values()))}</div></div>"
         for i, p in enumerate(projs))
-    overview = (f"<div class=tiles>{tiles}</div><section class=card><h3>Projects</h3>"
+    overview = (f"<div class=tiles>{tiles}</div>{day_card}<section class=card><h3>Projects</h3>"
                 f"<p class=muted>Click a project for its sessions, heaviest prompts, tools and findings.</p>"
                 f"{rows or '<p class=muted>No sessions in range.</p>'}{legend(all_t)}</section>")
     tabs = "".join(f"<button role=tab data-for=s{i} aria-selected={'true' if i == pick else 'false'}>{html.escape(p['name'])}</button>"
