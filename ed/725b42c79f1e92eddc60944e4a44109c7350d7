@@ -1,0 +1,19 @@
+hooks/band/band.test.tsx
+  s_1c318bbfd349f4::t_126a313067208e 6-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ed725b42c79f1e92eddc60944e4a44109c7350d7",
+  "prompts": {},
+  "sessions": {
+    "s_1c318bbfd349f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2035545f-d56a-4aca-9336-afa66977a88f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "anurag sharma <anurag1.sharma@1mg.com>"
+    }
+  }
+}
