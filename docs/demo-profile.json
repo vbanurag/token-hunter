@@ -1,0 +1,187 @@
+{
+ "file": "/Users/anuragsharma/.claude/skills/token-hunter/docs/demo-session.jsonl",
+ "unparseable_lines": 0,
+ "api_calls": 13,
+ "tokens": {
+  "input_tokens": 27,
+  "cache_creation_input_tokens": 48100,
+  "cache_read_input_tokens": 441600,
+  "output_tokens": 2290
+ },
+ "subagent_tokens": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 3600,
+  "cache_read_input_tokens": 18000,
+  "output_tokens": 480
+ },
+ "all_tokens": {
+  "input_tokens": 35,
+  "cache_creation_input_tokens": 51700,
+  "cache_read_input_tokens": 459600,
+  "output_tokens": 2770
+ },
+ "cache_hit_ratio": 0.902,
+ "cost": 0.3734,
+ "tasks_count": 3,
+ "cost_per_task": 0.1245,
+ "median_task_s": 53.0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "api_calls": 13,
+   "tokens": {
+    "input_tokens": 27,
+    "cache_creation_input_tokens": 48100,
+    "cache_read_input_tokens": 441600,
+    "output_tokens": 2290
+   }
+  }
+ },
+ "by_tool": [
+  {
+   "tool": "Read",
+   "calls": 2,
+   "errors": 0,
+   "result_est_tokens": 24000,
+   "carry_est_tokens": 240000
+  },
+  {
+   "tool": "Bash",
+   "calls": 5,
+   "errors": 0,
+   "result_est_tokens": 14004,
+   "carry_est_tokens": 96521
+  },
+  {
+   "tool": "Grep",
+   "calls": 1,
+   "errors": 0,
+   "result_est_tokens": 6,
+   "carry_est_tokens": 60
+  },
+  {
+   "tool": "Agent",
+   "calls": 1,
+   "errors": 0,
+   "result_est_tokens": 5,
+   "carry_est_tokens": 25
+  },
+  {
+   "tool": "Edit",
+   "calls": 1,
+   "errors": 0,
+   "result_est_tokens": 0,
+   "carry_est_tokens": 0
+  }
+ ],
+ "agents": [
+  {
+   "agent": "Explore",
+   "description": "find discount config",
+   "model": "claude-haiku-5-5",
+   "api_calls": 4,
+   "tool_calls": 0,
+   "tokens": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 3600,
+    "cache_read_input_tokens": 18000,
+    "output_tokens": 480
+   },
+   "cost": 0.0261
+  }
+ ],
+ "tasks": [
+  {
+   "prompt": "Fix the failing checkout total test",
+   "api_calls": 7,
+   "tool_calls": 6,
+   "tokens": {
+    "input_tokens": 15,
+    "cache_creation_input_tokens": 40000,
+    "cache_read_input_tokens": 191200,
+    "output_tokens": 1100
+   },
+   "subagent_tokens": 0,
+   "duration_s": 53.0,
+   "cost": 0.2239
+  },
+  {
+   "prompt": "Where is the discount rule configured?",
+   "api_calls": 4,
+   "tool_calls": 3,
+   "tokens": {
+    "input_tokens": 16,
+    "cache_creation_input_tokens": 4400,
+    "cache_read_input_tokens": 179800,
+    "output_tokens": 910
+   },
+   "subagent_tokens": 22088,
+   "duration_s": 61.0,
+   "cost": 0.0841
+  },
+  {
+   "prompt": "Summarise today's changes for the PR",
+   "api_calls": 2,
+   "tool_calls": 1,
+   "tokens": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 7300,
+    "cache_read_input_tokens": 88600,
+    "output_tokens": 760
+   },
+   "subagent_tokens": 0,
+   "duration_s": 28.0,
+   "cost": 0.0654
+  }
+ ],
+ "finding_counts": {
+  "full_read_large_file": 2,
+  "repeated_read": 1,
+  "large_tool_output": 2,
+  "repeated_command": 1
+ },
+ "findings": [
+  {
+   "kind": "full_read_large_file",
+   "evidence": "src/checkout/cart.py: ~12000 tokens read whole",
+   "fix": "grep for the symbol, then Read with offset/limit",
+   "est_tokens": 12000,
+   "carry_est_tokens": 132000
+  },
+  {
+   "kind": "repeated_read",
+   "evidence": "src/checkout/cart.py read again, unchanged",
+   "fix": "reuse the earlier read; re-read only after edits",
+   "est_tokens": 12000,
+   "carry_est_tokens": 108000
+  },
+  {
+   "kind": "full_read_large_file",
+   "evidence": "src/checkout/cart.py: ~12000 tokens read whole",
+   "fix": "grep for the symbol, then Read with offset/limit",
+   "est_tokens": 12000,
+   "carry_est_tokens": 108000
+  },
+  {
+   "kind": "large_tool_output",
+   "evidence": "Bash: ~7500 tokens from pytest",
+   "fix": "filter output (grep, tail, jq, --quiet); keep errors and exit status",
+   "est_tokens": 7500,
+   "carry_est_tokens": 90000
+  },
+  {
+   "kind": "large_tool_output",
+   "evidence": "Bash: ~6500 tokens from git diff",
+   "fix": "filter output (grep, tail, jq, --quiet); keep errors and exit status",
+   "est_tokens": 6500,
+   "carry_est_tokens": 6500
+  },
+  {
+   "kind": "repeated_command",
+   "evidence": "same command, no edits between: git log --oneline -5",
+   "fix": "reuse the earlier output",
+   "est_tokens": 1,
+   "carry_est_tokens": 3
+  }
+ ],
+ "method": "usage = provider records; *_est_tokens = bytes/4; carry = result x later API calls"
+}

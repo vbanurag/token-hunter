@@ -1,0 +1,56 @@
+# Token Hunter: commands
+
+`H=~/.claude/skills/token-hunter/scripts/hunt.py`
+`S=~/.claude/projects/<project-dir>`, where the project dir is your path with `/` replaced by `-`, e.g. `-Users-anuragsharma-Desktop-project-kapture-triage`.
+
+## In Claude Code
+
+| Ask | What happens |
+|---|---|
+| `/token-hunter audit .` | Top 3-5 token-waste findings for this repo |
+| `/token-hunter lean <task>` | Do the task with minimal context and output |
+| `/token-hunter compress CLAUDE.md` | Shorter version as a proposal, checked for lost rules |
+| `/token-hunter usage <file.jsonl>` | Token totals for one session |
+| `/token-hunter budget 200000 <task>` | Soft budget with warnings |
+| `/token-hunter profile this session` | Where tokens went, by prompt, tool, agent and model |
+| "use token-observer on this session" | Cheap Haiku subagent runs the profile and reports |
+| `/model haiku` / `sonnet` / `opus` | Switch model (after the model check suggests it) |
+
+## Scripts
+
+```sh
+# Repo scan: instruction files + largest files (estimates)
+python3 $H scan . --top 10
+
+# Newest session log for a project
+ls -t $S/*.jsonl | head -1
+
+# Usage totals; add cost with your own USD-per-million rates
+python3 $H usage "$(ls -t $S/*.jsonl | head -1)"
+python3 $H usage FILE.jsonl --rates INPUT,CACHE_WRITE,CACHE_READ,OUTPUT
+
+# Profile + observer findings (includes subagents)
+python3 $H profile FILE.jsonl --top 8 [--rates ...]
+
+# Dashboard of the last 5 sessions
+python3 $H dashboard $(ls -t $S/*.jsonl | head -5) --out ~/token-hunter.html [--rates ...] && open ~/token-hunter.html
+
+# Check a compressed prompt kept its invariants
+python3 $H compress-check CLAUDE.md CLAUDE.proposed.md
+
+# Benchmark variants (runs.csv: task,variant,jsonl,success)
+claude -p "<task>" --model sonnet --output-format json   # gives session_id; log is $S/<session_id>.jsonl
+python3 $H bench runs.csv --baseline <variant> [--rates ...]
+
+# Tests
+python3 -m pytest -q ~/.claude/skills/token-hunter/tests
+```
+
+## Hooks (installed in ~/.claude/settings.json)
+
+```sh
+TOKEN_HUNTER_READ_KB=128 claude      # raise the large-read threshold for one session (default 64)
+rm -rf "${TMPDIR:-/tmp}"/token-hunter # reset per-session hook state
+```
+
+To turn the hooks off, delete the two `guard.py` entries (under `PreToolUse` and `UserPromptSubmit`) in `~/.claude/settings.json`.
