@@ -8,6 +8,7 @@
     </linearGradient>
   </defs>
   <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+  <g transform="translate(0 70)">
   <!-- coin stack -->
   <g transform="translate(512 600)">
     <ellipse cx="0" cy="110" rx="210" ry="62" fill="#b97c00"/>
@@ -26,4 +27,5 @@
     <path d="M512 130v140M512 590v140M212 430h140M672 430h140" stroke-width="34"/>
   </g>
   <circle cx="512" cy="430" r="26" fill="#f47230"/>
+  </g>
 </svg>

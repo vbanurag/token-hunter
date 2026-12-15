@@ -1,6 +1,6 @@
-<img src=".claude-plugin/icon.png" alt="Token Hunter icon" width="96" align="right">
+<p align="center"><img src=".claude-plugin/icon.png" alt="Token Hunter icon" width="128"></p>
 
-# Token Hunter
+<h1 align="center">Token Hunter</h1>
 
 A Claude Code skill that finds and cuts wasted tokens: oversized instructions, unfiltered tool output, repeated reads, heavy subagents and the wrong model for the task. It changes context and output, never correctness. Everything runs locally with the Python standard library: no network, no dependencies.
 
