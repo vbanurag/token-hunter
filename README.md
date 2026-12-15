@@ -28,6 +28,7 @@ The screenshots come from a synthetic demo session (`docs/make_demo.py`). Demo c
 | Compression check | `hunt.py compress-check` lists the code, paths, flags, numbers and MUST/NEVER rules a shorter prompt lost |
 | Benchmarks | `hunt.py bench` compares variants on tokens or cost against task success |
 | Dashboard | `hunt.py dashboard` writes a static HTML page: tokens, cache hit ratio, latency, cost per task, findings |
+| Live band | A row above the prompt: model, context fill, cache hit, cost so far, session tokens and the last turn ([details](#live-band)) |
 
 ## Install
 
@@ -70,6 +71,25 @@ claude plugin enable token-hunter@token-hunter   # when done
 ```
 
 Don't clone into `~/.claude/skills/`: Claude Code would load it as a second plugin (`token-hunter@skills-dir`).
+
+## Live band
+
+After the first turn, token-hunter draws one row above the prompt, so you see spend as it happens:
+
+```
+◎ token-hunter · opus · ctx 42% · cache 91% · ~$1.23 · 512.4k tokens · last 82.0k in / 1.2k out, 12s   [Hide]
+```
+
+| Part | Meaning |
+|---|---|
+| `opus` | the model you're on now |
+| `ctx 42%` | how full the context window is |
+| `cache 91%` | share of input tokens served from the prompt cache this session (higher is cheaper) |
+| `~$1.23` | Claude Code's own cost estimate for the session, the `/cost` figure (not a bill) |
+| `512.4k tokens` | all tokens this session (input, cache writes, cache reads, output), subagents included |
+| `last … in / … out, 12s` | the last main turn: everything it sent, what it wrote, how long it took |
+
+At 80% context the row adds `context 85% full: /compact?`. **Hide** removes it for the rest of the session. The band reads only what Claude Code reports to plugins: no files, no network.
 
 ## Model check
 
@@ -151,7 +171,9 @@ scripts/guard.py         read-guard hook
 plugins/model-check/     standalone model-check plugin (also used by token-hunter's hooks)
 agents/token-observer.md observer subagent
 .claude-plugin/          plugin + marketplace manifests
-hooks/hooks.json         plugin hooks (read guard, model check)
+hooks/hooks.json         plugin hooks (read guard, model check) + band module
+hooks/band/              live band (register.tsx) and its test
+types/index.d.ts         band state contract
 references/playbook.md   deeper audits and benchmark method
 docs/                    demo generator, demo session, dashboard and screenshots
 tests/                   pytest suite
@@ -161,6 +183,7 @@ tests/                   pytest suite
 
 ```sh
 python3 -m pytest -q tests
+claude plugin test .        # band tests, run by the engine
 python3 docs/make_demo.py   # rebuild demo dashboard and profile
 ```
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "token-hunter",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Find and cut wasted LLM tokens: audit, per-task/tool/agent profiler, observer agent, large-read guard and model-check hooks, compression check, benchmarks and an HTML dashboard.",
   "author": {
     "name": "vbanurag",
@@ -19,5 +19,6 @@
     "./"
   ],
   "icon": "./.claude-plugin/icon.png",
-  "license": "MIT"
+  "license": "MIT",
+  "types": "./types/index.d.ts"
 }
