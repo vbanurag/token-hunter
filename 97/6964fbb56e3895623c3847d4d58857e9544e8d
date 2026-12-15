@@ -1,0 +1,49 @@
+.gitignore
+  s_1c318bbfd349f4::t_e8ef6cfd18805d 1-3
+agents/token-observer.md
+  s_1c318bbfd349f4::t_fa09f0742b2a12 1-16
+docs/dashboard.html
+  s_1c318bbfd349f4::t_7b34071d864f65 1
+docs/demo-profile.json
+  s_1c318bbfd349f4::t_738992e36a3fe7 1-187
+docs/demo-session.jsonl
+  s_1c318bbfd349f4::t_ee93508867a6fe 1-26
+docs/demo-session/subagents/agent-demo.jsonl
+  s_1c318bbfd349f4::t_7946fc8c714df4 1-4
+docs/demo-session/subagents/agent-demo.meta.json
+  s_1c318bbfd349f4::t_4bc648f6c51a7c 1
+docs/make_demo.py
+  s_1c318bbfd349f4::t_26eacd919f62f2 1-75
+scripts/hunt.py
+  s_1c318bbfd349f4::t_f96c77ebc1433d 1-539
+tests/test_guard.py
+  s_1c318bbfd349f4::t_f0bbb18b2124c5 1-20
+tests/test_hunt.py
+  s_1c318bbfd349f4::t_674bb235831939 1-101
+COMMANDS.md
+  s_1c318bbfd349f4::t_288ce0a1821b51 1-56
+README.md
+  s_1c318bbfd349f4::t_1551c0f84226df 1-96
+SKILL.md
+  s_1c318bbfd349f4::t_205eec48bbea0e 1-76
+references/playbook.md
+  s_1c318bbfd349f4::t_3a25d981745ef8 1-41
+scripts/guard.py
+  s_1c318bbfd349f4::t_ea1caa8791d7af 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "976964fbb56e3895623c3847d4d58857e9544e8d",
+  "prompts": {},
+  "sessions": {
+    "s_1c318bbfd349f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2035545f-d56a-4aca-9336-afa66977a88f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "anurag sharma <anurag1.sharma@1mg.com>"
+    }
+  }
+}
