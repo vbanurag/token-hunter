@@ -3,7 +3,15 @@ import { expect, test } from 'claude-code/testing'
 const BAND = {
   plugin: 'token-hunter',
   component: 'AbovePrompt',
-  props: { hasSurvey: false, isCollapsed: false },
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 3,
+    bodyColumns: 160,
+    scroll: { offset: 0, bodyRows: 3 },
+    view: {},
+  },
 } as const
 
 const usage = (i: number, cw: number, cr: number, o: number) => ({
