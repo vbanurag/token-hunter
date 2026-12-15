@@ -1,0 +1,21 @@
+README.md
+  s_1c318bbfd349f4::t_6b730fe4729e8e 1,3
+docs/icon.svg
+  s_1c318bbfd349f4::t_6b730fe4729e8e 11,30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "247b0617569bc06c02b462565d6c5c409e73e077",
+  "prompts": {},
+  "sessions": {
+    "s_1c318bbfd349f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2035545f-d56a-4aca-9336-afa66977a88f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "anurag sharma <anurag1.sharma@1mg.com>"
+    }
+  }
+}
