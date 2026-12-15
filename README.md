@@ -76,6 +76,12 @@ Don't clone into `~/.claude/skills/`: Claude Code would load it as a second plug
 
 After the first turn, token-hunter draws one row above the prompt, so you see spend as it happens:
 
+![The live band above the prompt](docs/band.png)
+
+<sub>Rendering of the band row with demo numbers (the text is the band's exact output from its test).</sub>
+
+As text:
+
 ```
 ◎ token-hunter · opus · ctx 42% · cache 91% · ~$1.23 · 512.4k tokens · last 82.0k in / 1.2k out, 12s   [Hide]
 ```
