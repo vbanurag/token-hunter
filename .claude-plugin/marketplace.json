@@ -1,0 +1,9 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "token-hunter",
+  "description": "Token Hunter: audit and reduce LLM token waste in Claude Code.",
+  "owner": {"name": "vbanurag", "url": "https://github.com/vbanurag"},
+  "plugins": [
+    {"name": "token-hunter", "description": "Find and cut wasted tokens in Claude Code sessions.", "source": "./", "category": "productivity"}
+  ]
+}

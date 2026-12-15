@@ -29,29 +29,36 @@ The screenshots come from a synthetic demo session (`docs/make_demo.py`). Demo c
 
 ## Install
 
+In Claude Code (2.1.275 or later):
+
+```
+/plugin install token-hunter --marketplace vbanurag/token-hunter
+```
+
+Or in two steps, or from a shell:
+
 ```sh
-git clone <this repo> ~/.claude/skills/token-hunter
-cp ~/.claude/skills/token-hunter/agents/token-observer.md ~/.claude/agents/   # optional observer agent
+/plugin marketplace add vbanurag/token-hunter
+/plugin install token-hunter@token-hunter
+
+claude plugin marketplace add vbanurag/token-hunter && claude plugin install token-hunter@token-hunter
 ```
 
-Optional hooks: add them to `~/.claude/settings.json`, next to any hooks you already have.
+That one install enables everything: the `token-hunter` skill, the `token-observer` agent and both hooks. Start a new session (or run `/reload-plugins`) to load them. To turn it off: `claude plugin disable token-hunter@token-hunter`; to remove it: `claude plugin uninstall token-hunter@token-hunter`.
 
-```json
-"hooks": {
-  "PreToolUse": [{"matcher": "Read", "hooks": [{"type": "command", "command": "python3 ~/.claude/skills/token-hunter/scripts/guard.py read", "timeout": 5}]}],
-  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 ~/.claude/skills/token-hunter/scripts/guard.py model", "timeout": 5}]}]
-}
-```
+The hooks:
 
-- `read` blocks a Read without offset/limit on a file of `TOKEN_HUNTER_READ_KB` or more (default 64 KB, about 16k tokens), once per file per session.
+- `read` blocks a Read without offset/limit on a file of `TOKEN_HUNTER_READ_KB` or more (default 64 KB, about 16k tokens), once per file per session. A retry passes.
 - `model` adds the model check (about 100 tokens) to the first prompt of each session.
+
+To hack on it locally, clone into `~/.claude/skills/token-hunter`: Claude Code loads it as `token-hunter@skills-dir`.
 
 ## Use
 
 The full command list is in [COMMANDS.md](COMMANDS.md). The most common ones:
 
 ```sh
-H=~/.claude/skills/token-hunter/scripts/hunt.py
+H=$(ls -d ~/.claude/skills/token-hunter/scripts/hunt.py ~/.claude/plugins/cache/*/token-hunter/*/scripts/hunt.py 2>/dev/null | tail -1)
 S=~/.claude/projects/<your-path-with-slashes-as-dashes>
 
 python3 $H scan . --top 10
@@ -79,6 +86,8 @@ COMMANDS.md              cheat sheet
 scripts/hunt.py          scan, usage, profile, compress-check, bench, dashboard
 scripts/guard.py         read and model hooks
 agents/token-observer.md observer subagent
+.claude-plugin/          plugin + marketplace manifests
+hooks/hooks.json         plugin hooks (read guard, model check)
 references/playbook.md   deeper audits and benchmark method
 docs/                    demo generator, demo session, dashboard and screenshots
 tests/                   pytest suite

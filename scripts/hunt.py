@@ -437,12 +437,28 @@ def bench(csv_path, baseline, rates=None):
 
 # ---------------------------------------------------------------- dashboard
 
+SERIES = ("var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)")  # validated categorical slots 1-4
+
+
 def fmt(v):
     if isinstance(v, float):
         return f"{v:,.4g}" if v < 100 else f"{v:,.0f}"
     if isinstance(v, int):
         return f"{v:,}"
     return "" if v is None else str(v)
+
+
+def esc(v):
+    return html.escape(fmt(v), quote=True)
+
+
+def compact(n):
+    if n is None:
+        return "—"
+    for div, s in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
+        if abs(n) >= div:
+            return f"{n / div:.1f}{s}"
+    return f"{n:,.0f}" if isinstance(n, int) else f"{n:.2f}"
 
 
 def flat(row):
@@ -453,39 +469,144 @@ def flat(row):
 
 def table(rows, cols):
     head = "".join(f"<th>{html.escape(c)}</th>" for c in cols)
-    body = "".join("<tr>" + "".join(f"<td>{html.escape(fmt(r.get(c)))}</td>" for c in cols) + "</tr>"
-                   for r in rows)
-    return f"<table><tr>{head}</tr>{body}</table>" if rows else "<p class=muted>none</p>"
+    body = "".join("<tr>" + "".join(f"<td>{esc(r.get(c))}</td>" for c in cols) + "</tr>" for r in rows)
+    return f"<div class=scroll><table><tr>{head}</tr>{body}</table></div>" if rows else "<p class=muted>none</p>"
+
+
+def stacked(tokens, scale, who=""):
+    total = sum(tokens.values()) or 1
+    segs = "".join(
+        f'<span class=seg tabindex=0 style="width:{100 * tokens[k] / scale:.3f}%;background-color:{c}" '
+        f'data-tip="{html.escape(who, quote=True)}{SHORT[k]}: {tokens[k]:,} ({100 * tokens[k] / total:.1f}%)"></span>'
+        for k, c in zip(USAGE_KEYS, SERIES) if tokens[k])
+    return f"<div class=stack>{segs}</div>"
+
+
+def legend(tokens):
+    total = sum(tokens.values()) or 1
+    return "<div class=legend>" + "".join(
+        f"<span><i style='background:{c}'></i>{SHORT[k]} <b>{compact(tokens[k])}</b>"
+        f" <em>{100 * tokens[k] / total:.1f}%</em></span>" for k, c in zip(USAGE_KEYS, SERIES)) + "</div>"
+
+
+def bar(value, scale, tip):
+    w = 100 * value / scale if scale else 0
+    return f'<div class=track><span class=bar tabindex=0 style="width:{w:.3f}%" data-tip="{html.escape(tip, quote=True)}"></span></div>'
+
+
+def tile(label, value, sub=""):
+    return f"<div class=tile><div class=tl>{label}</div><div class=tv>{value}</div><div class=ts>{sub}</div></div>"
+
+
+def session_html(p, top):
+    t = p["all_tokens"]
+    total = sum(t.values())
+    pct = lambda x: "—" if x is None else f"{100 * x:.1f}%"
+    money = lambda x: "—" if x is None else f"${x:,.4f}" if x < 1 else f"${x:,.2f}"
+    counts = p["finding_counts"]
+    tiles = "".join([
+        tile("Total tokens", compact(total), f"{compact(sum(p['subagent_tokens'].values()))} in subagents"),
+        tile("Cache hit", pct(p["cache_hit_ratio"]), "cache reads ÷ all input"),
+        tile("Cost", money(p["cost"]), "your rates" if p["cost"] is not None else "pass --rates"),
+        tile("Cost / task", money(p["cost_per_task"]), f"{p['tasks_count']} tasks"),
+        tile("Median task", "—" if p["median_task_s"] is None else f"{p['median_task_s']:.0f}s", "prompt to last reply"),
+        tile("Findings", str(sum(counts.values())), max(counts, key=counts.get).replace("_", " ") if counts else "clean"),
+    ])
+    tasks = sorted(p["tasks"], key=lambda r: sum(r["tokens"].values()), reverse=True)[:top]
+    tscale = max((sum(r["tokens"].values()) for r in tasks), default=1) or 1
+    task_rows = "".join(
+        f"<div class=row><div class=lbl title='{html.escape(r['prompt'], quote=True)}'>{html.escape(r['prompt'])}</div>"
+        f"{stacked(r['tokens'], tscale, r['prompt'][:40] + ' · ')}<div class=val>{compact(sum(r['tokens'].values()))}</div></div>"
+        for r in tasks)
+    tools = p["by_tool"][:top]
+    cscale = max((r["carry_est_tokens"] for r in tools), default=1) or 1
+    def tool_row(r):
+        tip = f"{r['tool']}: {r['calls']} calls, ~{r['result_est_tokens']:,} result tokens, carry ~{r['carry_est_tokens']:,}"
+        return (f"<div class=row><div class=lbl>{html.escape(r['tool'])}</div>"
+                f"{bar(r['carry_est_tokens'], cscale, tip)}<div class=val>{compact(r['carry_est_tokens'])}</div></div>")
+    tool_rows = "".join(tool_row(r) for r in tools)
+    fscale = max((f["carry_est_tokens"] for f in p["findings"]), default=1) or 1
+    def find_row(f):
+        c = f["carry_est_tokens"]
+        return (f"<li><span class=chip>{html.escape(f['kind'].replace('_', ' '))}</span>"
+                f"<div class=fx><div>{html.escape(f['evidence'])}</div><div class=muted>→ {html.escape(f['fix'])}</div></div>"
+                f"<div class=fbar>{bar(c, fscale, f'carry ~{c:,} est tokens')}<div class=val>{compact(c)}</div></div></li>")
+    finds = "".join(find_row(f) for f in p["findings"])
+    tok_cols = list(SHORT.values())
+    details = "".join([
+        "<h4>Tasks</h4>", table([flat(x) for x in p["tasks"]], ["prompt", "api_calls", "tool_calls", *tok_cols, "subagent_tokens", "duration_s", "cost"]),
+        "<h4>Tools</h4>", table(p["by_tool"], ["tool", "calls", "errors", "result_est_tokens", "carry_est_tokens"]),
+        "<h4>Subagents</h4>", table([flat(a) for a in p["agents"]], ["agent", "description", "model", "api_calls", "tool_calls", *tok_cols, "cost"]),
+        "<h4>Models</h4>", table([flat(dict(v, model=k)) for k, v in p["by_model"].items()], ["model", "api_calls", *tok_cols]),
+    ])
+    return f"""<div class=tiles>{tiles}</div>
+<section class=card><h3>Token mix</h3><p class=muted>All calls in the session, subagents included. Cache reads are the cheapest category.</p>
+{stacked(t, total or 1)}{legend(t)}</section>
+<div class=grid>
+<section class=card><h3>Tasks</h3><p class=muted>Heaviest prompts, split by token category.</p>{task_rows or "<p class=muted>none</p>"}</section>
+<section class=card><h3>Tools by carry</h3><p class=muted>Result size × later calls that re-sent it (estimate).</p>{tool_rows or "<p class=muted>none</p>"}</section>
+</div>
+<section class=card><h3>Findings</h3><p class=muted>Likely unnecessary context, ranked by carry.</p><ul class=finds>{finds or "<li class=muted>No findings.</li>"}</ul></section>
+<section class=card><details><summary>All data (tables)</summary>{details}</details></section>"""
+
+
+CSS = """
+:root{--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--line:#e7e7e7;--axis:#c2c2c2;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--seq:#257de0;--chip:#eef4fd;--chipink:#1757ac;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#303030;
+--axis:#474747;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--seq:#338ced;--chip:#16263b;--chipink:#84b9f3}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header{padding:28px 32px 8px;max-width:1240px;margin:auto}header h1{margin:0;font-size:22px;letter-spacing:-.01em}
+main{padding:8px 32px 40px;max-width:1240px;margin:auto}.muted{color:var(--ink2);margin:2px 0 12px;font-size:13px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px}.tabs button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);padding:5px 12px;border-radius:999px;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--axis);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}
+.tile,.card{background:var(--surface);border:1px solid var(--line);border-radius:12px}.tile{padding:14px 16px}
+.tl{font-size:12px;color:var(--ink2)}.tv{font-size:28px;font-weight:650;letter-spacing:-.02em;margin:2px 0}.ts{font-size:12px;color:var(--ink2)}
+.card{padding:18px 20px;margin:12px 0}.card h3{margin:0;font-size:15px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px}.grid .card{margin:0}
+.stack{display:flex;gap:2px;height:24px;align-items:stretch;min-width:0;flex:1}
+.seg{padding:6px 0;background-clip:content-box;min-width:2px;outline:none}.seg:last-child{border-radius:0 4px 4px 0;clip-path:inset(6px 0 6px 0 round 0 4px 4px 0)}
+.seg:hover,.seg:focus,.bar:hover,.bar:focus{filter:brightness(1.15)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:13px;color:var(--ink2)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.legend b{color:var(--ink);font-weight:600}.legend em{font-style:normal}
+.row{display:grid;grid-template-columns:minmax(0,38%) 1fr 56px;gap:10px;align-items:center;min-height:28px}
+.lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}.val{text-align:right;font-size:13px;color:var(--ink2)}
+.track{height:24px;display:flex;align-items:center;flex:1;border-left:1px solid var(--axis)}
+.bar{display:block;height:24px;padding:6px 0;background:var(--seq);background-clip:content-box;border-radius:0 4px 4px 0;min-width:2px;clip-path:inset(6px 0 6px 0 round 0 4px 4px 0)}
+.finds{list-style:none;padding:0;margin:0}.finds li{display:grid;grid-template-columns:170px 1fr 220px;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.finds li:first-child{border-top:0}.fx .muted{margin:2px 0 0}.fbar{display:grid;grid-template-columns:1fr 56px;gap:8px;align-items:center}
+.chip{justify-self:start;font-size:12px;font-weight:600;background:var(--chip);color:var(--chipink);padding:3px 10px;border-radius:999px}
+details summary{cursor:pointer;font-weight:600}h4{margin:18px 0 6px;font-size:13px}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
+th{color:var(--ink2);font-weight:600}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:12px;padding:6px 9px;border-radius:6px;max-width:360px;z-index:9;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+@media(max-width:760px){.finds li{grid-template-columns:1fr}.row{grid-template-columns:minmax(0,40%) 1fr 48px}}
+"""
+
+JS = """
+const tip=document.getElementById('tip');
+const show=(el,x,y)=>{tip.textContent=el.dataset.tip;tip.hidden=false;
+ tip.style.left=Math.min(x+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.min(y+14,innerHeight-tip.offsetHeight-8)+'px'};
+document.addEventListener('mousemove',e=>{const el=e.target.closest('[data-tip]');el?show(el,e.clientX,e.clientY):tip.hidden=true});
+document.addEventListener('focusin',e=>{const el=e.target.closest('[data-tip]');if(el){const r=el.getBoundingClientRect();show(el,r.left,r.bottom)}});
+document.addEventListener('focusout',()=>tip.hidden=true);
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+ document.querySelectorAll('.session').forEach(s=>s.hidden=s.id!==b.dataset.for)});
+"""
 
 
 def dashboard(paths, rates=None, top=10):
-    tok_cols = list(SHORT.values())
     profs = [profile(p, rates, top) for p in paths]
-    summary = [dict(flat({"tokens": p["all_tokens"]}), session=os.path.splitext(os.path.basename(p["file"]))[0][:13],
-                    api_calls=p["api_calls"], tasks=p["tasks_count"], cache_hit=p["cache_hit_ratio"],
-                    cost=p["cost"], cost_per_task=p["cost_per_task"], median_task_s=p["median_task_s"])
-               for p in profs]
-    parts = ["<h1>Token Hunter</h1><p class=muted>Usage = provider records (not an invoice). "
-             "est = bytes/4. carry = result tokens x later API calls. Cost only with user-supplied rates.</p>",
-             "<h2>Sessions</h2>", table(summary, ["session", "api_calls", "tasks", *tok_cols, "cache_hit",
-                                                  "cost", "cost_per_task", "median_task_s"])]
-    for p in profs:
-        parts += [f"<h2>{html.escape(os.path.basename(p['file']))}</h2>",
-                  "<h3>Findings</h3>", table(p["findings"], ["kind", "evidence", "fix", "est_tokens", "carry_est_tokens"]),
-                  "<h3>Tasks</h3>", table([flat(t) for t in p["tasks"]],
-                                          ["prompt", "api_calls", "tool_calls", *tok_cols, "subagent_tokens", "duration_s", "cost"]),
-                  "<h3>Tools</h3>", table(p["by_tool"][:top], ["tool", "calls", "errors", "result_est_tokens", "carry_est_tokens"]),
-                  "<h3>Subagents</h3>", table([flat(a) for a in p["agents"]],
-                                              ["agent", "description", "model", "api_calls", "tool_calls", *tok_cols, "cost"]),
-                  "<h3>Models</h3>", table([flat(dict(v, model=k)) for k, v in p["by_model"].items()],
-                                           ["model", "api_calls", *tok_cols])]
-    css = ("body{font:14px system-ui,sans-serif;margin:2rem;color:#1f2328;background:#fff}"
-           "table{border-collapse:collapse;margin:.5rem 0 1.5rem;width:100%}"
-           "th,td{border-bottom:1px solid #d0d7de;padding:4px 8px;text-align:left;vertical-align:top}"
-           "td{font-variant-numeric:tabular-nums}th{background:#f6f8fa}.muted{color:#59636e}"
-           "@media(prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}"
-           "th{background:#161b22}th,td{border-color:#30363d}.muted{color:#9198a1}}")
-    return f"<!DOCTYPE html><html><head><meta charset=utf-8><title>Token Hunter</title><style>{css}</style></head><body>{''.join(parts)}</body></html>"
+    names = [os.path.splitext(os.path.basename(p["file"]))[0][:13] for p in profs]
+    tabs = "".join(f"<button role=tab data-for=s{i} aria-selected={'true' if i == 0 else 'false'}>{html.escape(n)}</button>"
+                   for i, n in enumerate(names)) if len(profs) > 1 else ""
+    body = "".join(f"<div class=session id=s{i}{' hidden' if i else ''}>{session_html(p, top)}</div>"
+                   for i, p in enumerate(profs))
+    sub = f"{len(profs)} session{'s' if len(profs) != 1 else ''} · usage from provider records (not an invoice) · est = bytes/4"
+    return (f"<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>Token Hunter</title><style>{CSS}</style></head><body><header><h1>Token Hunter</h1><p class=muted>{sub}</p>"
+            f"<div class=tabs role=tablist>{tabs}</div></header><main>{body}</main><div id=tip hidden></div><script>{JS}</script></body></html>")
 
 
 # ---------------------------------------------------------------- cli

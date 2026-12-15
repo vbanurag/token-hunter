@@ -57,16 +57,9 @@ Run `python3 scripts/hunt.py usage /explicit/session.jsonl` only on a user-autho
 
 Write the shorter version, save it next to the original as a proposal, then run `python3 scripts/hunt.py compress-check ORIGINAL PROPOSAL`. It lists code spans, paths, URLs, flags, numbers and MUST/NEVER-style rule words that went missing, and the est. token delta. Fix every miss or justify it; then review meaning by hand.
 
-## Hooks (optional, user installs)
+## Hooks
 
-`scripts/guard.py` gives two hooks. Add them to settings only when the user asks (use the update-config skill):
-
-```json
-"hooks": {
-  "PreToolUse": [{"matcher": "Read", "hooks": [{"type": "command", "command": "python3 ~/.claude/skills/token-hunter/scripts/guard.py read"}]}],
-  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 ~/.claude/skills/token-hunter/scripts/guard.py model"}]}]
-}
-```
+Installing the plugin enables two hooks from `hooks/hooks.json` (disable them with `/plugin`):
 
 - `read`: blocks the first whole-file Read of a file ≥ `TOKEN_HUNTER_READ_KB` (default 64 KB, about 16k tokens) in a session, with advice; repeating the same Read passes.
 - `model`: on a session's first prompt, adds the model check above to context (about 100 tokens, once).

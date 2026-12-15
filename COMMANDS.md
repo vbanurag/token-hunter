@@ -1,6 +1,6 @@
 # Token Hunter: commands
 
-`H=~/.claude/skills/token-hunter/scripts/hunt.py`
+`H=$(ls -d ~/.claude/skills/token-hunter/scripts/hunt.py ~/.claude/plugins/cache/*/token-hunter/*/scripts/hunt.py 2>/dev/null | tail -1)`
 `S=~/.claude/projects/<project-dir>`, where the project dir is your path with `/` replaced by `-`, e.g. `-Users-anuragsharma-Desktop-project-kapture-triage`.
 
 ## In Claude Code
@@ -46,11 +46,18 @@ python3 $H bench runs.csv --baseline <variant> [--rates ...]
 python3 -m pytest -q ~/.claude/skills/token-hunter/tests
 ```
 
-## Hooks (installed in ~/.claude/settings.json)
+## Install / enable
+
+```sh
+/plugin install token-hunter --marketplace vbanurag/token-hunter   # skill + agent + hooks
+/reload-plugins                                                   # load without restarting
+claude plugin disable token-hunter@token-hunter                   # turn off (enable to turn on)
+claude plugin update token-hunter@token-hunter                    # pull the latest
+```
+
+## Hooks
 
 ```sh
 TOKEN_HUNTER_READ_KB=128 claude      # raise the large-read threshold for one session (default 64)
 rm -rf "${TMPDIR:-/tmp}"/token-hunter # reset per-session hook state
 ```
-
-To turn the hooks off, delete the two `guard.py` entries (under `PreToolUse` and `UserPromptSubmit`) in `~/.claude/settings.json`.
