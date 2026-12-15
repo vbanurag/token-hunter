@@ -1,0 +1,23 @@
+docs/icon.svg
+  s_1c318bbfd349f4::t_00fafb20a888fc 1-29
+.claude-plugin/plugin.json
+  s_1c318bbfd349f4::t_3af31890cb9b37 6-9,11-21
+README.md
+  s_1c318bbfd349f4::t_22ad3b2d4f505d 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6e668a5de177cb9178c0e074304dcd9141da6994",
+  "prompts": {},
+  "sessions": {
+    "s_1c318bbfd349f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2035545f-d56a-4aca-9336-afa66977a88f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "anurag sharma <anurag1.sharma@1mg.com>"
+    }
+  }
+}
