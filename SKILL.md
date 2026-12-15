@@ -28,7 +28,7 @@ Before starting a `lean`, `budget` or any multi-step task under this skill, judg
 | Sonnet | routine features, bug fixes, tests, reviews |
 | Opus | multi-file design, hard debugging, ambiguous or high-stakes work |
 
-If the current model is clearly over- or under-powered, ask once with AskUserQuestion: the recommended tier first, marked "(Recommended)", plus "continue on current model". You cannot switch the main model yourself: the user types `/model <name>`. Skip the question for trivial requests or when the model already fits. For subagents doing search or read-only exploration, pass `model: "haiku"` when quality allows; never pick a costlier model than your own unless the user asks.
+Prefer the lightest model that can do the task well. If the current model is clearly over- or under-powered, ask with AskUserQuestion: the recommended tier first, marked "(Recommended)", plus "continue on current model". You cannot switch the main model yourself: the user types `/model <name>`. Skip the question for trivial requests or when the model already fits. For subagents doing search or read-only exploration, pass `model: "haiku"` when quality allows; never pick a costlier model than your own unless the user asks.
 
 ## Audit workflow
 
@@ -59,10 +59,11 @@ Write the shorter version, save it next to the original as a proposal, then run 
 
 ## Hooks
 
-Installing the plugin enables two hooks from `hooks/hooks.json` (disable them with `/plugin`):
+Installing the plugin enables these hooks from `hooks/hooks.json` (disable them with `/plugin`):
 
 - `read`: blocks the first whole-file Read of a file ≥ `TOKEN_HUNTER_READ_KB` (default 64 KB, about 16k tokens) in a session, with advice; repeating the same Read passes.
-- `model`: on a session's first prompt, adds the model check above to context (about 100 tokens, once).
+- `model`: when you're on Opus or Sonnet and a prompt looks light (keywords like rename, typo, list, explain, summarise, commit; or a short request with no heavy words like design, debug, refactor), adds a note asking Claude to recommend a lighter model before starting. Other prompts get nothing. At most once every `TOKEN_HUNTER_MODEL_COOLDOWN` prompts (default 10). If the model is unknown, one general check on the first prompt.
+- `session`: remembers the session's model at start, for the model check.
 
 ## Output
 

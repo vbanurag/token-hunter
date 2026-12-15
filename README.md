@@ -51,7 +51,7 @@ Enabled by default: that one install turns on everything, with no settings to ed
 The hooks:
 
 - `read` blocks a Read without offset/limit on a file of `TOKEN_HUNTER_READ_KB` or more (default 64 KB, about 16k tokens), once per file per session. A retry passes.
-- `model` adds the model check (about 100 tokens) to the first prompt of each session.
+- `model`: when you're on Opus or Sonnet and a prompt looks light (keywords like rename, typo, list, explain, summarise, commit; or a short request with no heavy words like design, debug, refactor), adds a note asking Claude to recommend a lighter model before starting. Other prompts get nothing. At most once every `TOKEN_HUNTER_MODEL_COOLDOWN` prompts (default 10). If the model is unknown, one general check on the first prompt.
 
 To hack on it locally, clone into `~/.claude/skills/token-hunter`: Claude Code loads it as `token-hunter@skills-dir`.
 

@@ -59,5 +59,6 @@ claude plugin update token-hunter@token-hunter                    # pull the lat
 
 ```sh
 TOKEN_HUNTER_READ_KB=128 claude      # raise the large-read threshold for one session (default 64)
+TOKEN_HUNTER_MODEL_COOLDOWN=5 claude # suggest a lighter model at most every 5 prompts (default 10)
 rm -rf "${TMPDIR:-/tmp}"/token-hunter # reset per-session hook state
 ```
