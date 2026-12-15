@@ -1,0 +1,23 @@
+hooks/band/band.test.tsx
+  s_1c318bbfd349f4::t_df24e85ebef2d1 49-59
+hooks/band/register.tsx
+  s_1c318bbfd349f4::t_738b4a5c3f607a 50-57,67
+.claude-plugin/plugin.json
+  s_1c318bbfd349f4::t_14dfd189bf6cfb 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "036bec521724d399137e89c81a49b840e3750939",
+  "prompts": {},
+  "sessions": {
+    "s_1c318bbfd349f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2035545f-d56a-4aca-9336-afa66977a88f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "anurag sharma <anurag1.sharma@1mg.com>"
+    }
+  }
+}
