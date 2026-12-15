@@ -1,0 +1,32 @@
+docs/dashboard.html
+  s_1c318bbfd349f4::t_fb1d81e34f0d0c 41-45,55-64,74
+docs/demo-profile.json
+  s_1c318bbfd349f4::t_fb1d81e34f0d0c 146-151
+README.md
+  s_1c318bbfd349f4::t_d62079c028d40e 111
+docs/projects.html
+  s_1c318bbfd349f4::t_fb1d81e34f0d0c 41-45,47,55-64,73-82,91-100,110
+scripts/hunt.py
+  s_1c318bbfd349f4::t_fb1d81e34f0d0c 383,386,415,561-656,756-757,801-805,818,893,898-899,922
+  s_1c318bbfd349f4::t_d62079c028d40e 984-989,992-993
+tests/test_hunt.py
+  s_1c318bbfd349f4::t_d62079c028d40e 170-178
+.claude-plugin/plugin.json
+  s_1c318bbfd349f4::t_117a9e4cf35ac1 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1479b1a84228ecc2ef367d907f29a6087d93fe2d",
+  "prompts": {},
+  "sessions": {
+    "s_1c318bbfd349f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2035545f-d56a-4aca-9336-afa66977a88f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "anurag sharma <anurag1.sharma@1mg.com>"
+    }
+  }
+}
